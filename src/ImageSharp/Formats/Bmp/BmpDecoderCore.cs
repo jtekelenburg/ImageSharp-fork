@@ -29,6 +29,19 @@ namespace SixLabors.ImageSharp.Formats.Bmp
         private const int DefaultRgb16RMask = 0x7C00;
 
         /// <summary>
+        /// Validates the length of a contiguous RLE decoding buffer before allocation.
+        /// </summary>
+        private static int GetRleBufferLength(int width, int height, int components)
+        {
+            if (width <= 0 || height <= 0 || components <= 0 || (long)width * height > int.MaxValue / components)
+            {
+                throw new InvalidImageContentException("Invalid BMP RLE buffer dimensions.");
+            }
+
+            return width * height * components;
+        }
+
+        /// <summary>
         /// The default mask for the green part of the color for 16 bit rgb bitmaps.
         /// </summary>
         private const int DefaultRgb16GMask = 0x3E0;
@@ -292,8 +305,8 @@ namespace SixLabors.ImageSharp.Formats.Bmp
             where TPixel : unmanaged, IPixel<TPixel>
         {
             TPixel color = default;
-            using (IMemoryOwner<byte> buffer = this.memoryAllocator.Allocate<byte>(width * height, AllocationOptions.Clean))
-            using (IMemoryOwner<bool> undefinedPixels = this.memoryAllocator.Allocate<bool>(width * height, AllocationOptions.Clean))
+            using (IMemoryOwner<byte> buffer = this.memoryAllocator.Allocate<byte>(GetRleBufferLength(width, height, 1), AllocationOptions.Clean))
+            using (IMemoryOwner<bool> undefinedPixels = this.memoryAllocator.Allocate<bool>(GetRleBufferLength(width, height, 1), AllocationOptions.Clean))
             using (IMemoryOwner<bool> rowsWithUndefinedPixels = this.memoryAllocator.Allocate<bool>(height, AllocationOptions.Clean))
             {
                 Span<bool> rowsWithUndefinedPixelsSpan = rowsWithUndefinedPixels.Memory.Span;
@@ -372,8 +385,8 @@ namespace SixLabors.ImageSharp.Formats.Bmp
             where TPixel : unmanaged, IPixel<TPixel>
         {
             TPixel color = default;
-            using (IMemoryOwner<byte> buffer = this.memoryAllocator.Allocate<byte>(width * height * 3, AllocationOptions.Clean))
-            using (IMemoryOwner<bool> undefinedPixels = this.memoryAllocator.Allocate<bool>(width * height, AllocationOptions.Clean))
+            using (IMemoryOwner<byte> buffer = this.memoryAllocator.Allocate<byte>(GetRleBufferLength(width, height, 3), AllocationOptions.Clean))
+            using (IMemoryOwner<bool> undefinedPixels = this.memoryAllocator.Allocate<bool>(GetRleBufferLength(width, height, 1), AllocationOptions.Clean))
             using (IMemoryOwner<bool> rowsWithUndefinedPixels = this.memoryAllocator.Allocate<bool>(height, AllocationOptions.Clean))
             {
                 Span<bool> rowsWithUndefinedPixelsSpan = rowsWithUndefinedPixels.Memory.Span;
