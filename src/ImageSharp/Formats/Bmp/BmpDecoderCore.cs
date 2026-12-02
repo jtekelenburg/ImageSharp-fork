@@ -235,6 +235,19 @@ namespace SixLabors.ImageSharp.Formats.Bmp
         private static int Invert(int y, int height, bool inverted) => (!inverted) ? height - y - 1 : y;
 
         /// <summary>
+        /// Reads a complete BGR palette entry after validating its bounds.
+        /// </summary>
+        private static Bgr24 ReadPaletteColor(byte[] colors, int offset)
+        {
+            if (offset < 0 || offset > colors.Length - 3)
+            {
+                throw new InvalidImageContentException("Invalid BMP palette index.");
+            }
+
+            return Unsafe.As<byte, Bgr24>(ref colors[offset]);
+        }
+
+        /// <summary>
         /// Calculates the amount of bytes to pad a row.
         /// </summary>
         /// <param name="width">The image width.</param>
@@ -244,11 +257,11 @@ namespace SixLabors.ImageSharp.Formats.Bmp
         /// </returns>
         private static int CalculatePadding(int width, int componentCount)
         {
-            int padding = (width * componentCount) % 4;
-
-            if (padding != 0)
+            int rowBytes = GetRleBufferLength(width, 1, componentCount);
+            int padding = (4 - (rowBytes % 4)) % 4;
+            if (rowBytes > int.MaxValue - padding)
             {
-                padding = 4 - padding;
+                throw new InvalidImageContentException("Invalid BMP row stride.");
             }
 
             return padding;
@@ -340,7 +353,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                                 switch (this.options.RleSkippedPixelHandling)
                                 {
                                     case RleSkippedPixelHandling.FirstColorOfPalette:
-                                        color.FromBgr24(Unsafe.As<byte, Bgr24>(ref colors[colorIdx * 4]));
+                                        color.FromBgr24(ReadPaletteColor(colors, colorIdx * 4));
                                         break;
                                     case RleSkippedPixelHandling.Transparent:
                                         color.FromScaledVector4(Vector4.Zero);
@@ -354,7 +367,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             }
                             else
                             {
-                                color.FromBgr24(Unsafe.As<byte, Bgr24>(ref colors[colorIdx * 4]));
+                                color.FromBgr24(ReadPaletteColor(colors, colorIdx * 4));
                             }
 
                             pixelRow[x] = color;
@@ -365,7 +378,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                         // Fast path without any undefined pixels.
                         for (int x = 0; x < width; x++)
                         {
-                            color.FromBgr24(Unsafe.As<byte, Bgr24>(ref colors[bufferRow[x] * 4]));
+                            color.FromBgr24(ReadPaletteColor(colors, bufferRow[x] * 4));
                             pixelRow[x] = color;
                         }
                     }
@@ -825,7 +838,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
             // Pixels per byte (bits per pixel).
             int ppb = 8 / bitsPerPixel;
 
-            int arrayWidth = (width + ppb - 1) / ppb;
+            int arrayWidth = (int)(((long)width + ppb - 1) / ppb);
 
             // Bit mask
             int mask = 0xFF >> (8 - bitsPerPixel);
@@ -835,6 +848,11 @@ namespace SixLabors.ImageSharp.Formats.Bmp
             if (padding != 0)
             {
                 padding = 4 - padding;
+            }
+
+            if (arrayWidth <= 0 || arrayWidth > int.MaxValue - padding)
+            {
+                throw new InvalidImageContentException("Invalid BMP palette row stride.");
             }
 
             using IMemoryOwner<byte> row = this.memoryAllocator.Allocate<byte>(arrayWidth + padding, AllocationOptions.Clean);
@@ -855,7 +873,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                     {
                         int colorIndex = ((rowSpan[offset] >> (8 - bitsPerPixel - (shift * bitsPerPixel))) & mask) * bytesPerColorMapEntry;
 
-                        color.FromBgr24(Unsafe.As<byte, Bgr24>(ref colors[colorIndex]));
+                        color.FromBgr24(ReadPaletteColor(colors, colorIndex));
                         pixelRow[newX] = color;
                     }
 
