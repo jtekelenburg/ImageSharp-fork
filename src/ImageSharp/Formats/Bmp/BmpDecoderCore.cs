@@ -510,11 +510,15 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             // If the second byte > 2, we are in 'absolute mode'.
                             // The second byte contains the number of color indexes that follow.
                             int max = cmd[1];
+                            ValidateRleRun(count, max, undefinedPixels.Length);
                             int bytesToRead = (max + 1) / 2;
 
                             var run = new byte[bytesToRead];
 
-                            this.stream.Read(run, 0, run.Length);
+                            if (this.stream.Read(run, 0, run.Length) != run.Length)
+                            {
+                                throw new InvalidImageContentException("Truncated BMP RLE payload.");
+                            }
 
                             int idx = 0;
                             for (int i = 0; i < max; i++)
@@ -536,7 +540,10 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             // Absolute mode data is aligned to two-byte word-boundary.
                             int padding = bytesToRead & 1;
 
-                            this.stream.Skip(padding);
+                            if (padding != 0 && this.stream.ReadByte() < 0)
+                            {
+                                throw new InvalidImageContentException("Truncated BMP RLE padding.");
+                            }
 
                             break;
                     }
@@ -544,6 +551,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                 else
                 {
                     int max = cmd[0];
+                    ValidateRleRun(count, max, undefinedPixels.Length);
 
                     // The second byte contains two color indexes, one in its high-order 4 bits and one in its low-order 4 bits.
                     byte twoPixels = cmd[1];
@@ -618,9 +626,13 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             // Take this number of bytes from the stream as uncompressed data.
                             int length = cmd[1];
 
+                            ValidateRleRun(count, length, undefinedPixels.Length);
                             var run = new byte[length];
 
-                            this.stream.Read(run, 0, run.Length);
+                            if (this.stream.Read(run, 0, run.Length) != run.Length)
+                            {
+                                throw new InvalidImageContentException("Truncated BMP RLE payload.");
+                            }
 
                             run.AsSpan().CopyTo(buffer.Slice(count));
 
@@ -629,13 +641,17 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             // Absolute mode data is aligned to two-byte word-boundary.
                             int padding = length & 1;
 
-                            this.stream.Skip(padding);
+                            if (padding != 0 && this.stream.ReadByte() < 0)
+                            {
+                                throw new InvalidImageContentException("Truncated BMP RLE padding.");
+                            }
 
                             break;
                     }
                 }
                 else
                 {
+                    ValidateRleRun(count, cmd[0], undefinedPixels.Length);
                     int max = count + cmd[0]; // as we start at the current count in the following loop, max is count + cmd[0]
                     byte colorIdx = cmd[1]; // store the value to avoid the repeated indexer access inside the loop.
 
@@ -663,7 +679,7 @@ namespace SixLabors.ImageSharp.Formats.Bmp
             Span<byte> cmd = stackalloc byte[2];
             int uncompressedPixels = 0;
 
-            while (uncompressedPixels < buffer.Length)
+            while (uncompressedPixels < undefinedPixels.Length)
             {
                 if (this.stream.Read(cmd, 0, cmd.Length) != 2)
                 {
@@ -697,9 +713,13 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             // Take this number of bytes from the stream as uncompressed data.
                             int length = cmd[1];
 
+                            ValidateRleRun(uncompressedPixels, length, undefinedPixels.Length);
                             var run = new byte[length * 3];
 
-                            this.stream.Read(run, 0, run.Length);
+                            if (this.stream.Read(run, 0, run.Length) != run.Length)
+                            {
+                                throw new InvalidImageContentException("Truncated BMP RLE payload.");
+                            }
 
                             run.AsSpan().CopyTo(buffer.Slice(start: uncompressedPixels * 3));
 
@@ -708,17 +728,28 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                             // Absolute mode data is aligned to two-byte word-boundary.
                             int padding = run.Length & 1;
 
-                            this.stream.Skip(padding);
+                            if (padding != 0 && this.stream.ReadByte() < 0)
+                            {
+                                throw new InvalidImageContentException("Truncated BMP RLE padding.");
+                            }
 
                             break;
                     }
                 }
                 else
                 {
+                    ValidateRleRun(uncompressedPixels, cmd[0], undefinedPixels.Length);
                     int max = uncompressedPixels + cmd[0];
                     byte blueIdx = cmd[1];
-                    byte greenIdx = (byte)this.stream.ReadByte();
-                    byte redIdx = (byte)this.stream.ReadByte();
+                    int green = this.stream.ReadByte();
+                    int red = this.stream.ReadByte();
+                    if (green < 0 || red < 0)
+                    {
+                        throw new InvalidImageContentException("Truncated BMP RLE24 color.");
+                    }
+
+                    byte greenIdx = (byte)green;
+                    byte redIdx = (byte)red;
 
                     int bufferIdx = uncompressedPixels * 3;
                     for (; uncompressedPixels < max; uncompressedPixels++)
@@ -728,6 +759,17 @@ namespace SixLabors.ImageSharp.Formats.Bmp
                         buffer[bufferIdx++] = redIdx;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// Validates a run against the remaining decoded pixel capacity.
+        /// </summary>
+        private static void ValidateRleRun(int count, int length, int capacity)
+        {
+            if (count < 0 || count > capacity || length < 0 || length > capacity - count)
+            {
+                throw new InvalidImageContentException("BMP RLE run exceeds image bounds.");
             }
         }
 
@@ -804,7 +846,13 @@ namespace SixLabors.ImageSharp.Formats.Bmp
             Span<bool> undefinedPixels,
             Span<bool> rowsWithUndefinedPixels)
         {
-            int skipDelta = (w * dy) + dx;
+            long delta = ((long)w * dy) + dx;
+            if (dx < 0 || dy < 0 || count < 0 || count > undefinedPixels.Length || delta > undefinedPixels.Length - count)
+            {
+                throw new InvalidImageContentException("Invalid BMP RLE delta.");
+            }
+
+            int skipDelta = (int)delta;
             for (int i = count; i < count + skipDelta; i++)
             {
                 undefinedPixels[i] = true;
