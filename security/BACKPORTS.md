@@ -1,6 +1,6 @@
 # ImageSharp 2.1.13 security backport
 
-Target: .NET Standard 2.0 / .NET Framework 4.8.
+Target: .NET Standard 2.0 / .NET Framework 4.7.2.
 
 Status: audit in progress; not a security-fixed release.
 
@@ -23,6 +23,6 @@ All entries require verification against official affected-version ranges and ba
 
 ## Acceptance criteria
 
-For each advisory record authoritative affected versions, baseline source path, upstream fix reference, licensing review, independently implemented fix or authorized backport, regression test and Windows net48 test results. Preserve public API and netstandard2.0. Do not copy differently licensed upstream code without permission. Do not suppress vulnerability warnings as a substitute for remediation.
+For each advisory record authoritative affected versions, baseline source path, upstream fix reference, licensing review, independently implemented fix or authorized backport, regression test and Windows net472 test results. Preserve public API and netstandard2.0. Do not copy differently licensed upstream code without permission. Do not suppress vulnerability warnings as a substitute for remediation.
 
 Source: https://github.com/SixLabors/ImageSharp/security/advisories
