@@ -684,19 +684,28 @@ namespace SixLabors.ImageSharp.Formats.Png
             int pass = 0;
             int width = this.header.Width;
             Buffer2D<TPixel> imageBuffer = image.PixelBuffer;
-            while (true)
+            while (pass < 7)
             {
                 int numColumns = Adam7.ComputeColumns(width, pass);
 
                 if (numColumns == 0)
                 {
                     pass++;
+                    if (pass < 7)
+                    {
+                        this.currentRow = Adam7.FirstRow[pass];
+                    }
 
                     // This pass contains no data; skip to next pass
                     continue;
                 }
 
                 int bytesPerInterlaceScanline = this.CalculateScanlineLength(numColumns) + 1;
+
+                if (bytesPerInterlaceScanline > this.bytesPerScanline || this.currentRow < 0)
+                {
+                    throw new InvalidImageContentException("Invalid PNG interlace scanline.");
+                }
 
                 while (this.currentRow < this.header.Height)
                 {
@@ -747,7 +756,7 @@ namespace SixLabors.ImageSharp.Formats.Png
 
                     this.SwapScanlineBuffers();
 
-                    this.currentRow += Adam7.RowIncrement[pass];
+                    this.currentRow += Math.Min(Adam7.RowIncrement[pass], this.header.Height - this.currentRow);
                 }
 
                 pass++;
