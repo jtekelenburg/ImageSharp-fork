@@ -1074,6 +1074,11 @@ namespace SixLabors.ImageSharp.Formats.Png
                 return;
             }
 
+            if (data.Length - zeroIndex < 2)
+            {
+                return;
+            }
+
             byte compressionMethod = data[zeroIndex + 1];
             if (compressionMethod != 0)
             {
@@ -1132,7 +1137,7 @@ namespace SixLabors.ImageSharp.Formats.Png
             ReadOnlySpan<char> dataSpan = data.AsSpan();
             dataSpan = dataSpan.TrimStart();
 
-            if (!StringEqualsInsensitive(dataSpan.Slice(0, 4), "exif".AsSpan()))
+            if (dataSpan.Length < 4 || !StringEqualsInsensitive(dataSpan.Slice(0, 4), "exif".AsSpan()))
             {
                 // "exif" identifier is missing from the beginning of the text chunk
                 return false;
@@ -1141,7 +1146,10 @@ namespace SixLabors.ImageSharp.Formats.Png
             // Skip to the data length
             dataSpan = dataSpan.Slice(4).TrimStart();
             int dataLengthEnd = dataSpan.IndexOf('\n');
-            int dataLength = ParseInt32(dataSpan.Slice(0, dataSpan.IndexOf('\n')));
+            if (dataLengthEnd < 0 || !int.TryParse(dataSpan.Slice(0, dataLengthEnd).ToString(), out int dataLength))
+            {
+                return false;
+            }
 
             // Skip to the hex-encoded data
             dataSpan = dataSpan.Slice(dataLengthEnd).Trim();
@@ -1150,7 +1158,7 @@ namespace SixLabors.ImageSharp.Formats.Png
             // This doesn't actually allocate.
             ReadOnlySpan<byte> exifHeader = new byte[] { 0x45, 0x78, 0x69, 0x66, 0x00, 0x00 };
 
-            if (dataLength < exifHeader.Length)
+            if (dataLength < exifHeader.Length || dataLength > dataSpan.Length / 2 || dataLength > 16 * 1024 * 1024)
             {
                 // Not enough room for the required exif header, this data couldn't possibly be valid
                 return false;
@@ -1191,9 +1199,14 @@ namespace SixLabors.ImageSharp.Formats.Png
                         lineSpan = dataSpan.Slice(0, newlineIndex);
                     }
 
-                    i += HexConverter.HexStringToBytes(lineSpan, exifBlob.AsSpan().Slice(i));
+                    int written = HexConverter.HexStringToBytes(lineSpan, exifBlob.AsSpan().Slice(i));
+                    if (written < 0 || written > dataLength - i || (newlineIndex < 0 && written != dataLength - i))
+                    {
+                        return false;
+                    }
 
-                    dataSpan = dataSpan.Slice(newlineIndex + 1);
+                    i += written;
+                    dataSpan = newlineIndex < 0 ? ReadOnlySpan<char>.Empty : dataSpan.Slice(newlineIndex + 1);
                 }
             }
             catch
@@ -1219,22 +1232,6 @@ namespace SixLabors.ImageSharp.Formats.Png
             return span1.Equals(span2, StringComparison.OrdinalIgnoreCase);
 #else
             return span1.ToString().Equals(span2.ToString(), StringComparison.OrdinalIgnoreCase);
-#endif
-#pragma warning restore IDE0022 // Use expression body for methods
-        }
-
-        /// <summary>
-        /// int.Parse() a ReadOnlySpan&lt;char&gt;, with a fallback for older frameworks.
-        /// </summary>
-        /// <param name="span">The <see cref="int"/> to parse.</param>
-        /// <returns>The parsed <see cref="int"/>.</returns>
-        private static int ParseInt32(ReadOnlySpan<char> span)
-        {
-#pragma warning disable IDE0022 // Use expression body for methods
-#if NETSTANDARD2_1 || NETCOREAPP2_1_OR_GREATER
-            return int.Parse(span);
-#else
-            return int.Parse(span.ToString());
 #endif
 #pragma warning restore IDE0022 // Use expression body for methods
         }
