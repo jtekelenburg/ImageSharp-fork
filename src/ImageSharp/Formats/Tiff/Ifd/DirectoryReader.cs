@@ -77,8 +77,21 @@ namespace SixLabors.ImageSharp.Formats.Tiff
         private IEnumerable<ExifProfile> ReadIfds(bool isBigTiff)
         {
             var readers = new List<EntryReader>();
-            while (this.nextIfdOffset != 0 && this.nextIfdOffset < (ulong)this.stream.Length)
+            var visited = new HashSet<ulong>();
+            ulong length = (ulong)this.stream.Length;
+            ulong minimumDirectorySize = isBigTiff ? 16UL : 6UL;
+            while (this.nextIfdOffset != 0)
             {
+                if (this.nextIfdOffset > length || length - this.nextIfdOffset < minimumDirectorySize)
+                {
+                    TiffThrowHelper.ThrowImageFormatException("TIFF directory offset exceeds stream bounds");
+                }
+
+                if (!visited.Add(this.nextIfdOffset))
+                {
+                    TiffThrowHelper.ThrowImageFormatException("TIFF image contains circular directory offsets");
+                }
+
                 EntryReader reader = new(this.stream, this.ByteOrder, this.allocator);
                 reader.ReadTags(isBigTiff, this.nextIfdOffset);
 
@@ -91,11 +104,6 @@ namespace SixLabors.ImageSharp.Formats.Tiff
                     {
                         reader.ReadBigValues();
                     }
-                }
-
-                if (this.nextIfdOffset >= reader.NextIfdOffset && reader.NextIfdOffset != 0)
-                {
-                    TiffThrowHelper.ThrowImageFormatException("TIFF image contains circular directory offsets");
                 }
 
                 this.nextIfdOffset = reader.NextIfdOffset;
