@@ -37,7 +37,12 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
         {
-            var decoder = new TiffLzwDecoder(stream);
+            if (byteCount <= 0 || byteCount > stream.Length - stream.Position)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid TIFF LZW compressed strip length");
+            }
+
+            var decoder = new TiffLzwDecoder(stream, byteCount);
             decoder.DecodePixels(buffer);
 
             if (this.Predictor == TiffPredictor.Horizontal)
