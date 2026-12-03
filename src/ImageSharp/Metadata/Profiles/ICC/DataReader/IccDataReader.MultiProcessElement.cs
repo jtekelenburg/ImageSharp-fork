@@ -18,6 +18,11 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             ushort inChannelCount = this.ReadUInt16();
             ushort outChannelCount = this.ReadUInt16();
 
+            if (inChannelCount == 0 || outChannelCount == 0)
+            {
+                throw new InvalidIccProfileException("Invalid ICC process element channel count.");
+            }
+
             switch (signature)
             {
                 case IccMultiProcessElementSignature.CurveSet:
@@ -48,6 +53,12 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The read <see cref="IccCurveSetProcessElement"/></returns>
         public IccCurveSetProcessElement ReadCurveSetProcessElement(int inChannelCount, int outChannelCount)
         {
+            if (inChannelCount <= 0 || inChannelCount != outChannelCount)
+            {
+                throw new InvalidIccProfileException("Invalid ICC curve set channel count.");
+            }
+
+            this.ValidateEntryCount((uint)inChannelCount, 8);
             var curves = new IccOneDimensionalCurve[inChannelCount];
             for (int i = 0; i < inChannelCount; i++)
             {
@@ -66,6 +77,14 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The read <see cref="IccMatrixProcessElement"/></returns>
         public IccMatrixProcessElement ReadMatrixProcessElement(int inChannelCount, int outChannelCount)
         {
+            long values = ((long)inChannelCount + 1) * outChannelCount;
+            if (inChannelCount <= 0 || outChannelCount <= 0 ||
+                this.currentIndex < 0 || this.currentIndex > this.data.Length ||
+                values > (this.data.Length - this.currentIndex) / 4)
+            {
+                throw new InvalidIccProfileException("Invalid ICC process matrix dimensions.");
+            }
+
             return new IccMatrixProcessElement(
                 this.ReadMatrix(inChannelCount, outChannelCount, true),
                 this.ReadMatrix(outChannelCount, true));
