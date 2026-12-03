@@ -145,7 +145,17 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                         break;
                     }
 
-                    if (this.table[code] == null)
+                    while (code == ClearCode)
+                    {
+                        code = this.GetNextCode();
+                    }
+
+                    if (code == EoiCode)
+                    {
+                        break;
+                    }
+
+                    if (code < 0 || code >= 256)
                     {
                         TiffThrowHelper.ThrowImageFormatException($"Corrupted TIFF LZW: code {code} (table size: {this.tableLength})");
                     }
@@ -154,7 +164,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                 }
                 else
                 {
-                    if (this.table[this.oldCode] == null)
+                    if (!this.IsInTable(this.oldCode))
                     {
                         TiffThrowHelper.ThrowImageFormatException($"Corrupted TIFF LZW: code {this.oldCode} (table size: {this.tableLength})");
                     }
@@ -167,6 +177,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     }
                     else
                     {
+                        if (code != this.tableLength || this.tableLength >= this.table.Length)
+                        {
+                            TiffThrowHelper.ThrowImageFormatException("Invalid TIFF LZW dictionary code");
+                        }
+
                         LzwString outString = this.table[this.oldCode].Concatenate(this.table[this.oldCode].FirstChar);
 
                         offset += outString.WriteTo(pixels, offset);
@@ -185,7 +200,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
         private void AddStringToTable(LzwString lzwString)
         {
-            if (this.tableLength > this.table.Length)
+            if (this.tableLength >= this.table.Length)
             {
                 TiffThrowHelper.ThrowImageFormatException($"TIFF LZW with more than {MaxBits} bits per code encountered (table overflow)");
             }
@@ -248,7 +263,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             return code;
         }
 
-        private bool IsInTable(int code) => code < this.tableLength;
+        private bool IsInTable(int code) => code >= 0 && code < this.tableLength && this.table[code] != null;
 
         private int MaxCode() => this.bitMask - 1;
 
