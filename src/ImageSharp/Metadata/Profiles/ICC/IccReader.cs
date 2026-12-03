@@ -86,20 +86,21 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         {
             IccTagTableEntry[] tagTable = this.ReadTagTable(reader);
             var entries = new List<IccTagDataEntry>(tagTable.Length);
-            var store = new Dictionary<uint, IccTagDataEntry>();
+            var store = new Dictionary<ulong, IccTagDataEntry>();
 
             foreach (IccTagTableEntry tag in tagTable)
             {
+                ulong key = ((ulong)tag.Offset << 32) | tag.DataSize;
                 IccTagDataEntry entry;
-                if (store.ContainsKey(tag.Offset))
+                if (store.ContainsKey(key))
                 {
-                    entry = store[tag.Offset];
+                    entry = store[key];
                 }
                 else
                 {
                     try
                     {
-                        entry = reader.ReadTagDataEntry(tag);
+                        entry = reader.ReadIsolatedTagDataEntry(tag);
                     }
                     catch
                     {
@@ -107,7 +108,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                         continue;
                     }
 
-                    store.Add(tag.Offset, entry);
+                    store.Add(key, entry);
                 }
 
                 entry.TagSignature = tag.Signature;
