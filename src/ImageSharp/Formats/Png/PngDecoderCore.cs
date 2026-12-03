@@ -35,6 +35,11 @@ namespace SixLabors.ImageSharp.Formats.Png
         private readonly byte[] buffer = new byte[4];
 
         /// <summary>
+        /// Remaining expanded compressed text budget for this decoder instance.
+        /// </summary>
+        private int remainingExpandedTextBytes = 32 * 1024 * 1024;
+
+        /// <summary>
         /// Gets or sets a value indicating whether the metadata should be ignored when the image is being decoded.
         /// </summary>
         private readonly bool ignoreMetadata;
@@ -1363,6 +1368,12 @@ namespace SixLabors.ImageSharp.Formats.Png
         /// <returns>The <see cref="bool"/>.</returns>
         private bool TryUncompressTextData(ReadOnlySpan<byte> compressedData, Encoding encoding, out string value)
         {
+            if (this.remainingExpandedTextBytes == 0)
+            {
+                value = null;
+                return false;
+            }
+
             using (var memoryStream = new MemoryStream(compressedData.ToArray()))
             using (var bufferedStream = new BufferedReadStream(this.Configuration, memoryStream))
             using (var inflateStream = new ZlibInflateStream(bufferedStream))
@@ -1381,6 +1392,14 @@ namespace SixLabors.ImageSharp.Formats.Png
                 {
                     // Limit expanded text metadata independently of compressed input size.
                     const int MaxExpandedTextBytes = 16 * 1024 * 1024;
+                    if (bytesRead > this.remainingExpandedTextBytes)
+                    {
+                        this.remainingExpandedTextBytes = 0;
+                        value = null;
+                        return false;
+                    }
+
+                    this.remainingExpandedTextBytes -= bytesRead;
                     if (bytesRead > MaxExpandedTextBytes - uncompressedBytes.Count)
                     {
                         value = null;
