@@ -47,8 +47,19 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
         protected override void OnFrameApply(ImageFrame<TPixel> source)
         {
             MemoryAllocator memoryAllocator = this.Configuration.MemoryAllocator;
-            int numberOfPixels = source.Width * source.Height;
             var interest = Rectangle.Intersect(this.SourceRectangle, source.Bounds());
+            if (interest.Width <= 0 || interest.Height <= 0)
+            {
+                return;
+            }
+
+            long pixelCount = (long)interest.Width * interest.Height;
+            if (pixelCount > int.MaxValue)
+            {
+                throw new InvalidOperationException("Histogram pixel count exceeds supported range.");
+            }
+
+            int numberOfPixels = (int)pixelCount;
 
             using IMemoryOwner<int> histogramBuffer = memoryAllocator.Allocate<int>(this.LuminanceLevels, AllocationOptions.Clean);
 
@@ -74,6 +85,10 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
                 histogram.Length - 1);
 
             float numberOfPixelsMinusCdfMin = numberOfPixels - cdfMin;
+            if (numberOfPixelsMinusCdfMin <= 0)
+            {
+                return;
+            }
 
             // Apply the cdf to each pixel of the image
             var cdfOperation = new CdfApplicationRowOperation(interest, cdfBuffer, source.PixelBuffer, this.LuminanceLevels, numberOfPixelsMinusCdfMin);
@@ -116,7 +131,7 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             public void Invoke(int y)
             {
                 ref int histogramBase = ref MemoryMarshal.GetReference(this.histogramBuffer.GetSpan());
-                Span<TPixel> pixelRow = this.source.DangerousGetRowSpan(y);
+                Span<TPixel> pixelRow = this.source.DangerousGetRowSpan(y).Slice(this.bounds.X, this.bounds.Width);
                 int levels = this.luminanceLevels;
 
                 for (int x = 0; x < this.bounds.Width; x++)
@@ -165,7 +180,7 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             public void Invoke(int y)
             {
                 ref int cdfBase = ref MemoryMarshal.GetReference(this.cdfBuffer.GetSpan());
-                Span<TPixel> pixelRow = this.source.DangerousGetRowSpan(y);
+                Span<TPixel> pixelRow = this.source.DangerousGetRowSpan(y).Slice(this.bounds.X, this.bounds.Width);
                 int levels = this.luminanceLevels;
                 float noOfPixelsMinusCdfMin = this.numberOfPixelsMinusCdfMin;
 
