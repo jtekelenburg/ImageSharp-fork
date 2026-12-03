@@ -363,31 +363,31 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
 
             if (bCurveOffset != 0)
             {
-                this.currentIndex = (int)bCurveOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, bCurveOffset, 1);
                 bCurve = this.ReadCurves(outChCount);
             }
 
             if (mCurveOffset != 0)
             {
-                this.currentIndex = (int)mCurveOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, mCurveOffset, 1);
                 mCurve = this.ReadCurves(outChCount);
             }
 
             if (aCurveOffset != 0)
             {
-                this.currentIndex = (int)aCurveOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, aCurveOffset, 1);
                 aCurve = this.ReadCurves(inChCount);
             }
 
             if (clutOffset != 0)
             {
-                this.currentIndex = (int)clutOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, clutOffset, 1);
                 clut = this.ReadClut(inChCount, outChCount, false);
             }
 
             if (matrixOffset != 0)
             {
-                this.currentIndex = (int)matrixOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, matrixOffset, 1);
                 matrix3x3 = this.ReadMatrix(3, 3, false);
                 matrix3x1 = this.ReadMatrix(3, false);
             }
@@ -422,31 +422,31 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
 
             if (bCurveOffset != 0)
             {
-                this.currentIndex = (int)bCurveOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, bCurveOffset, 1);
                 bCurve = this.ReadCurves(inChCount);
             }
 
             if (mCurveOffset != 0)
             {
-                this.currentIndex = (int)mCurveOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, mCurveOffset, 1);
                 mCurve = this.ReadCurves(inChCount);
             }
 
             if (aCurveOffset != 0)
             {
-                this.currentIndex = (int)aCurveOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, aCurveOffset, 1);
                 aCurve = this.ReadCurves(outChCount);
             }
 
             if (clutOffset != 0)
             {
-                this.currentIndex = (int)clutOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, clutOffset, 1);
                 clut = this.ReadClut(inChCount, outChCount, false);
             }
 
             if (matrixOffset != 0)
             {
-                this.currentIndex = (int)matrixOffset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, matrixOffset, 1);
                 matrix3x3 = this.ReadMatrix(3, 3, false);
                 matrix3x1 = this.ReadMatrix(3, false);
             }
@@ -497,7 +497,12 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
 
             for (int i = 0; i < recordCount; i++)
             {
-                this.currentIndex = (int)(start + offset[i]);
+                this.currentIndex = this.ResolveRelativeOffset(start, offset[i], 0);
+                if ((length[i] & 1) != 0 || length[i] > this.data.Length - this.currentIndex)
+                {
+                    throw new InvalidIccProfileException("Invalid ICC Unicode string length.");
+                }
+
                 text[i] = new IccLocalizedString(culture[i], this.ReadUnicodeString((int)length[i]));
             }
 
@@ -556,7 +561,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             var elements = new IccMultiProcessElement[elementCount];
             for (int i = 0; i < elementCount; i++)
             {
-                this.currentIndex = (int)positionTable[i].Offset + start;
+                this.currentIndex = this.ResolveRelativeOffset(start, positionTable[i].Offset, 12);
                 elements[i] = this.ReadMultiProcessElement();
             }
 
@@ -629,7 +634,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             var entries = new IccProfileSequenceIdentifier[count];
             for (int i = 0; i < count; i++)
             {
-                this.currentIndex = (int)(start + table[i].Offset);
+                this.currentIndex = this.ResolveRelativeOffset(start, table[i].Offset, 24);
                 IccProfileId id = this.ReadProfileId();
                 this.ReadCheckTagDataEntryHeader(IccTypeSignature.MultiLocalizedUnicode);
                 IccMultiLocalizedUnicodeTagDataEntry description = this.ReadMultiLocalizedUnicodeTagDataEntry();
@@ -659,7 +664,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             var curves = new IccResponseCurve[measurementCount];
             for (int i = 0; i < measurementCount; i++)
             {
-                this.currentIndex = (int)(start + offset[i]);
+                this.currentIndex = this.ResolveRelativeOffset(start, offset[i], 1);
                 curves[i] = this.ReadResponseCurve(channelCount);
             }
 
@@ -932,6 +937,17 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             {
                 throw new InvalidIccProfileException("ICC entry count exceeds available data.");
             }
+        }
+
+        private int ResolveRelativeOffset(int start, uint offset, int minimumLength)
+        {
+            long position = (long)start + offset;
+            if (start < 0 || position > this.data.Length - minimumLength)
+            {
+                throw new InvalidIccProfileException("Invalid ICC relative offset.");
+            }
+
+            return (int)position;
         }
     }
 }
