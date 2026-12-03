@@ -25,7 +25,26 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
-            => _ = stream.Read(buffer, 0, Math.Min(buffer.Length, byteCount));
+        {
+            if (byteCount < 0 || byteCount > stream.Length - stream.Position)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid uncompressed TIFF strip length");
+            }
+
+            buffer.Clear();
+            int length = Math.Min(buffer.Length, byteCount);
+            int totalRead = 0;
+            while (totalRead < length)
+            {
+                int read = stream.Read(buffer, totalRead, length - totalRead);
+                if (read <= 0)
+                {
+                    TiffThrowHelper.ThrowImageFormatException("Truncated uncompressed TIFF strip");
+                }
+
+                totalRead += read;
+            }
+        }
 
         /// <inheritdoc/>
         protected override void Dispose(bool disposing)
