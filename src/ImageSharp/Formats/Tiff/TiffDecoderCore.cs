@@ -245,7 +245,6 @@ namespace SixLabors.ImageSharp.Formats.Tiff
 
             int width = GetImageWidth(tags);
             int height = GetImageHeight(tags);
-            var frame = new ImageFrame<TPixel>(this.Configuration, width, height, imageFrameMetaData);
 
             int rowsPerStrip = tags.GetValue(ExifTag.RowsPerStrip) != null ? (int)tags.GetValue(ExifTag.RowsPerStrip).Value : TiffConstants.RowsPerStripInfinity;
 
@@ -255,26 +254,50 @@ namespace SixLabors.ImageSharp.Formats.Tiff
             using IMemoryOwner<ulong> stripOffsetsMemory = this.ConvertNumbers(stripOffsetsArray, out Span<ulong> stripOffsets);
             using IMemoryOwner<ulong> stripByteCountsMemory = this.ConvertNumbers(stripByteCountsArray, out Span<ulong> stripByteCounts);
 
-            if (this.PlanarConfiguration == TiffPlanarConfiguration.Planar)
+            if (width <= 0 || height <= 0 || rowsPerStrip <= 0 ||
+                stripOffsets.Length == 0 || stripOffsets.Length != stripByteCounts.Length)
             {
-                this.DecodeStripsPlanar(
-                    frame,
-                    rowsPerStrip,
-                    stripOffsets,
-                    stripByteCounts,
-                    cancellationToken);
-            }
-            else
-            {
-                this.DecodeStripsChunky(
-                    frame,
-                    rowsPerStrip,
-                    stripOffsets,
-                    stripByteCounts,
-                    cancellationToken);
+                throw new InvalidImageContentException("Invalid TIFF strip layout.");
             }
 
-            return frame;
+            ulong streamLength = (ulong)this.inputStream.Length;
+            for (int i = 0; i < stripOffsets.Length; i++)
+            {
+                if (stripOffsets[i] > streamLength || stripByteCounts[i] > streamLength - stripOffsets[i])
+                {
+                    throw new InvalidImageContentException("TIFF strip exceeds stream bounds.");
+                }
+            }
+
+            var frame = new ImageFrame<TPixel>(this.Configuration, width, height, imageFrameMetaData);
+            try
+            {
+                if (this.PlanarConfiguration == TiffPlanarConfiguration.Planar)
+                {
+                    this.DecodeStripsPlanar(
+                        frame,
+                        rowsPerStrip,
+                        stripOffsets,
+                        stripByteCounts,
+                        cancellationToken);
+                }
+                else
+                {
+                    this.DecodeStripsChunky(
+                        frame,
+                        rowsPerStrip,
+                        stripOffsets,
+                        stripByteCounts,
+                        cancellationToken);
+                }
+
+                return frame;
+            }
+            catch
+            {
+                frame.Dispose();
+                throw;
+            }
         }
 
         private IMemoryOwner<ulong> ConvertNumbers(Array array, out Span<ulong> span)
