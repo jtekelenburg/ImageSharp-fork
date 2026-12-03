@@ -119,13 +119,20 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
 
         private IccTagTableEntry[] ReadTagTable(IccDataReader reader)
         {
+            reader.SetIndex(0);
+            uint declaredSize = reader.ReadUInt32();
+            if (declaredSize < 132 || declaredSize > reader.DataLength)
+            {
+                return Array.Empty<IccTagTableEntry>();
+            }
+
             reader.SetIndex(128);   // An ICC header is 128 bytes long
 
             uint tagCount = reader.ReadUInt32();
 
             // Prevent creating huge arrays because of corrupt profiles.
             // A normal profile usually has 5-15 entries
-            if (tagCount > 100)
+            if (tagCount > 100 || tagCount > (declaredSize - 132) / 12)
             {
                 return Array.Empty<IccTagTableEntry>();
             }
@@ -138,7 +145,9 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 uint tagSize = reader.ReadUInt32();
 
                 // Exclude entries that have nonsense values and could cause exceptions further on
-                if (tagOffset < reader.DataLength && tagSize < reader.DataLength - 128)
+                if (tagOffset >= 132 + (tagCount * 12) &&
+                    tagOffset <= declaredSize &&
+                    tagSize >= 8 && tagSize <= declaredSize - tagOffset)
                 {
                     table.Add(new IccTagTableEntry((IccProfileTag)tagSignature, tagOffset, tagSize));
                 }
