@@ -42,13 +42,19 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
         {
+            if (byteCount <= 0 || byteCount > stream.Length - stream.Position)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid TIFF Deflate strip length");
+            }
+
+            buffer.Clear();
             long pos = stream.Position;
             using (var deframeStream = new ZlibInflateStream(
                 stream,
                 () =>
                 {
-                    int left = (int)(byteCount - (stream.Position - pos));
-                    return left > 0 ? left : 0;
+                    long left = byteCount - (stream.Position - pos);
+                    return (int)Math.Max(0, Math.Min(byteCount, left));
                 }))
             {
                 deframeStream.AllocateNewBytes(byteCount, true);
