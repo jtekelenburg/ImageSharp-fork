@@ -50,6 +50,13 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The current <see cref="currentIndex"/> without the increment</returns>
         private int AddIndex(int increment)
         {
+            if (increment < 0 || this.currentIndex < 0 ||
+                this.currentIndex > this.data.Length ||
+                increment > this.data.Length - this.currentIndex)
+            {
+                throw new InvalidIccProfileException("ICC read exceeds available data.");
+            }
+
             int tmp = this.currentIndex;
             this.currentIndex += increment;
             return tmp;
@@ -60,7 +67,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// </summary>
         private void AddPadding()
         {
-            this.currentIndex += this.CalcPadding();
+            this.AddIndex(this.CalcPadding());
         }
 
         /// <summary>
