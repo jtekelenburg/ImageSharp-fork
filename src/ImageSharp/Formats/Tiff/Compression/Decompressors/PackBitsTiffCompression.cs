@@ -29,6 +29,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
         {
+            if (byteCount <= 0 || byteCount > stream.Length - stream.Position)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid TIFF PackBits strip length");
+            }
+
             if (this.compressedDataMemory == null)
             {
                 this.compressedDataMemory = this.Allocator.Allocate<byte>(byteCount);
@@ -36,12 +41,23 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             else if (this.compressedDataMemory.Length() < byteCount)
             {
                 this.compressedDataMemory.Dispose();
+                this.compressedDataMemory = null;
                 this.compressedDataMemory = this.Allocator.Allocate<byte>(byteCount);
             }
 
-            Span<byte> compressedData = this.compressedDataMemory.GetSpan();
+            Span<byte> compressedData = this.compressedDataMemory.GetSpan().Slice(0, byteCount);
 
-            stream.Read(compressedData, 0, byteCount);
+            int totalRead = 0;
+            while (totalRead < byteCount)
+            {
+                int read = stream.Read(compressedData.Slice(totalRead));
+                if (read <= 0)
+                {
+                    TiffThrowHelper.ThrowImageFormatException("Truncated TIFF PackBits strip");
+                }
+
+                totalRead += read;
+            }
             int compressedOffset = 0;
             int decompressedOffset = 0;
 
@@ -54,7 +70,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     int literalOffset = compressedOffset + 1;
                     int literalLength = compressedData[compressedOffset] + 1;
 
-                    if ((literalOffset + literalLength) > compressedData.Length)
+                    if (literalLength > byteCount - literalOffset || literalLength > buffer.Length - decompressedOffset)
                     {
                         TiffThrowHelper.ThrowImageFormatException("Tiff packbits compression error: not enough data.");
                     }
@@ -70,8 +86,13 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                 }
                 else
                 {
-                    byte repeatData = compressedData[compressedOffset + 1];
                     int repeatLength = 257 - headerByte;
+                    if (byteCount - compressedOffset < 2 || repeatLength > buffer.Length - decompressedOffset)
+                    {
+                        TiffThrowHelper.ThrowImageFormatException("Invalid TIFF PackBits repeat run");
+                    }
+
+                    byte repeatData = compressedData[compressedOffset + 1];
 
                     ArrayCopyRepeat(repeatData, buffer, decompressedOffset, repeatLength);
 
