@@ -29,6 +29,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
         {
+            if (byteCount == 0 && buffer.IsEmpty)
+            {
+                return;
+            }
+
             if (byteCount <= 0 || byteCount > stream.Length - stream.Position)
             {
                 TiffThrowHelper.ThrowImageFormatException("Invalid TIFF PackBits strip length");
