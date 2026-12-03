@@ -754,7 +754,7 @@ namespace SixLabors.ImageSharp.Formats.Png
                     }
 
                     Span<TPixel> rowSpan = imageBuffer.DangerousGetRowSpan(this.currentRow);
-                    this.ProcessInterlacedDefilteredScanline(this.scanline.GetSpan(), rowSpan, pngMetadata, Adam7.FirstColumn[pass], Adam7.ColumnIncrement[pass]);
+                    this.ProcessInterlacedDefilteredScanline(scanSpan, rowSpan, pngMetadata, Adam7.FirstColumn[pass], Adam7.ColumnIncrement[pass]);
 
                     this.SwapScanlineBuffers();
 
@@ -892,7 +892,7 @@ namespace SixLabors.ImageSharp.Formats.Png
             {
                 ReadOnlySpan<byte> scanlineSpan = this.TryScaleUpTo8BitArray(
                     trimmed,
-                    this.bytesPerScanline,
+                    trimmed.Length,
                     this.header.BitDepth,
                     out buffer)
                 ? buffer.GetSpan()
@@ -1502,13 +1502,12 @@ namespace SixLabors.ImageSharp.Formats.Png
             }
 
             PngChunkType type = this.ReadChunkType();
-            if (!this.hasHeader && type != PngChunkType.Header)
+            if (!this.hasHeader && type != PngChunkType.Header && type != PngChunkType.ProprietaryApple)
             {
                 throw new InvalidImageContentException("PNG header must precede other chunks.");
             }
 
-            if ((type == PngChunkType.Header && length != 13) ||
-                (type == PngChunkType.Palette && (length == 0 || length > 768 || length % 3 != 0)) ||
+            if ((type == PngChunkType.Palette && (length == 0 || length > 768 || length % 3 != 0)) ||
                 (type == PngChunkType.Transparency && length > 256) ||
                 (type == PngChunkType.End && length != 0))
             {
