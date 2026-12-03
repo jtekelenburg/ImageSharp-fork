@@ -42,17 +42,33 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
         {
+            long rowBytes = ((long)this.Width + 7) / 8;
+            if (this.Width <= 0 || stripHeight <= 0 ||
+                rowBytes * stripHeight > buffer.Length ||
+                rowBytes * stripHeight > int.MaxValue / 8)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid Modified Huffman output dimensions");
+            }
+
+            long outputBits = rowBytes * stripHeight * 8;
             using var bitReader = new ModifiedHuffmanBitReader(stream, this.FillOrder, byteCount, this.Allocator);
 
             buffer.Clear();
             uint bitsWritten = 0;
             uint pixelsWritten = 0;
-            while (bitReader.HasMoreData)
+            while (bitsWritten < outputBits && bitReader.HasMoreData)
             {
                 bitReader.ReadNextRun();
 
                 if (bitReader.RunLength > 0)
                 {
+                    if (pixelsWritten > this.Width ||
+                        bitReader.RunLength > (long)this.Width - pixelsWritten ||
+                        bitReader.RunLength > outputBits - bitsWritten)
+                    {
+                        TiffThrowHelper.ThrowImageFormatException("Invalid Modified Huffman scanline run");
+                    }
+
                     if (bitReader.IsWhiteRun)
                     {
                         BitWriterUtils.WriteBits(buffer, (int)bitsWritten, bitReader.RunLength, this.whiteValue);
@@ -75,6 +91,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     uint pad = 8 - (bitsWritten % 8);
                     if (pad != 8)
                     {
+                        if (pad > outputBits - bitsWritten)
+                        {
+                            TiffThrowHelper.ThrowImageFormatException("Invalid Modified Huffman padding");
+                        }
+
                         BitWriterUtils.WriteBits(buffer, (int)bitsWritten, pad, 0);
                         bitsWritten += pad;
                     }
