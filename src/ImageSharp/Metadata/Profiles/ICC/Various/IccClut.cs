@@ -21,6 +21,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         {
             Guard.NotNull(values, nameof(values));
             Guard.NotNull(gridPointCount, nameof(gridPointCount));
+            ValidateShape(values, gridPointCount);
 
             this.Values = values;
             this.DataType = type;
@@ -39,6 +40,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         {
             Guard.NotNull(values, nameof(values));
             Guard.NotNull(gridPointCount, nameof(gridPointCount));
+            ValidateShape(values, gridPointCount);
 
             const float Max = ushort.MaxValue;
 
@@ -68,6 +70,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         {
             Guard.NotNull(values, nameof(values));
             Guard.NotNull(gridPointCount, nameof(gridPointCount));
+            ValidateShape(values, gridPointCount);
 
             const float Max = byte.MaxValue;
 
@@ -173,15 +176,28 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             bool isLengthDifferent = this.Values.Any(t => t.Length != this.OutputChannelCount);
             Guard.IsFalse(isLengthDifferent, nameof(this.Values), "The number of output values varies");
 
-            int length = 0;
-            for (int i = 0; i < this.InputChannelCount; i++)
+
+        }
+
+        private static void ValidateShape<T>(T[][] values, byte[] gridPointCount)
+        {
+            Guard.MustBeBetweenOrEqualTo(gridPointCount.Length, 1, 15, nameof(gridPointCount));
+            Guard.IsTrue(values.Length > 0 && values[0] != null, nameof(values), "CLUT must contain values");
+            int channels = values[0].Length;
+            Guard.MustBeBetweenOrEqualTo(channels, 1, 15, nameof(values));
+            int length = 1;
+            foreach (byte points in gridPointCount)
             {
-                length += (int)Math.Pow(this.GridPointCount[i], this.InputChannelCount);
+                if (points == 0 || length > values.Length / points)
+                {
+                    throw new ArgumentException("Invalid CLUT grid dimensions.", nameof(gridPointCount));
+                }
+
+                length *= points;
             }
 
-            length /= this.InputChannelCount;
-
-            Guard.IsTrue(this.Values.Length == length, nameof(this.Values), "Length of values array does not match the grid points");
+            Guard.IsTrue(length == values.Length, nameof(values), "Length of values array does not match the grid points");
+            Guard.IsFalse(values.Any(row => row == null || row.Length != channels), nameof(values), "Invalid CLUT row dimensions");
         }
     }
 }
