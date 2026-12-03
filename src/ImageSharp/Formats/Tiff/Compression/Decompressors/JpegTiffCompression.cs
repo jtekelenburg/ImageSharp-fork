@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using SixLabors.ImageSharp.Formats.Jpeg;
@@ -55,6 +56,22 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                 TiffThrowHelper.ThrowImageFormatException("Invalid TIFF JPEG strip length");
             }
 
+            using var compressed = this.Allocator.Allocate<byte>(byteCount);
+            Span<byte> payload = compressed.GetSpan().Slice(0, byteCount);
+            int totalRead = 0;
+            while (totalRead < byteCount)
+            {
+                int read = stream.Read(payload, totalRead, byteCount - totalRead);
+                if (read <= 0)
+                {
+                    TiffThrowHelper.ThrowImageFormatException("Truncated TIFF JPEG strip");
+                }
+
+                totalRead += read;
+            }
+
+            using var isolated = new MemoryStream(payload.ToArray(), false);
+            using var jpegStream = new BufferedReadStream(this.configuration, isolated);
             buffer.Clear();
             if (this.jpegTables != null)
             {
@@ -66,9 +83,9 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     case TiffPhotometricInterpretation.WhiteIsZero:
                     {
                         using SpectralConverter<L8> spectralConverterGray = new GrayJpegSpectralConverter<L8>(this.configuration);
-                        var scanDecoderGray = new HuffmanScanDecoder(stream, spectralConverterGray, CancellationToken.None);
+                        var scanDecoderGray = new HuffmanScanDecoder(jpegStream, spectralConverterGray, CancellationToken.None);
                         jpegDecoder.LoadTables(this.jpegTables, scanDecoderGray);
-                        jpegDecoder.ParseStream(stream, scanDecoderGray, CancellationToken.None);
+                        jpegDecoder.ParseStream(jpegStream, scanDecoderGray, CancellationToken.None);
 
                         // TODO: Should we pass through the CancellationToken from the tiff decoder?
                         using var decompressedBuffer = spectralConverterGray.GetPixelBuffer(CancellationToken.None);
@@ -83,9 +100,9 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     {
                         using SpectralConverter<Rgb24> spectralConverter = this.photometricInterpretation == TiffPhotometricInterpretation.YCbCr ?
                             new RgbJpegSpectralConverter<Rgb24>(this.configuration) : new SpectralConverter<Rgb24>(this.configuration);
-                        var scanDecoder = new HuffmanScanDecoder(stream, spectralConverter, CancellationToken.None);
+                        var scanDecoder = new HuffmanScanDecoder(jpegStream, spectralConverter, CancellationToken.None);
                         jpegDecoder.LoadTables(this.jpegTables, scanDecoder);
-                        jpegDecoder.ParseStream(stream, scanDecoder, CancellationToken.None);
+                        jpegDecoder.ParseStream(jpegStream, scanDecoder, CancellationToken.None);
 
                         // TODO: Should we pass through the CancellationToken from the tiff decoder?
                         using var decompressedBuffer = spectralConverter.GetPixelBuffer(CancellationToken.None);
@@ -100,7 +117,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             }
             else
             {
-                using var image = Image.Load<Rgb24>(stream);
+                using var image = Image.Load<Rgb24>(this.configuration, isolated, new JpegDecoder());
                 CopyImageBytesToBuffer(buffer, image.Frames.RootFrame.PixelBuffer);
             }
         }
