@@ -260,6 +260,14 @@ namespace SixLabors.ImageSharp.Formats.Tiff
                 throw new InvalidImageContentException("Invalid TIFF strip layout.");
             }
 
+            rowsPerStrip = Math.Min(rowsPerStrip, height);
+            int channels = this.PlanarConfiguration == TiffPlanarConfiguration.Planar ? this.BitsPerSample.Channels : 1;
+            long expectedStrips = (((long)height + rowsPerStrip - 1) / rowsPerStrip) * channels;
+            if (channels <= 0 || channels > 4 || expectedStrips != stripOffsets.Length)
+            {
+                throw new InvalidImageContentException("Invalid TIFF strip count.");
+            }
+
             ulong streamLength = (ulong)this.inputStream.Length;
             for (int i = 0; i < stripOffsets.Length; i++)
             {
@@ -359,8 +367,18 @@ namespace SixLabors.ImageSharp.Formats.Tiff
                 }
             }
 
-            int bytesPerRow = ((width * bitsPerPixel) + 7) / 8;
-            return bytesPerRow * height;
+            if (width <= 0 || height <= 0 || bitsPerPixel <= 0)
+            {
+                throw new InvalidImageContentException("Invalid TIFF strip dimensions.");
+            }
+
+            long bytesPerRow = (((long)width * bitsPerPixel) + 7) / 8;
+            if (bytesPerRow > int.MaxValue / height)
+            {
+                throw new InvalidImageContentException("TIFF strip buffer exceeds supported size.");
+            }
+
+            return (int)(bytesPerRow * height);
         }
 
         /// <summary>
