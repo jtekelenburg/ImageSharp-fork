@@ -1132,7 +1132,10 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
 
             // Read initial marker definitions
             const int length = 6;
-            stream.Read(this.temp, 0, length);
+            if (remaining < length || stream.Read(this.temp, 0, length) != length)
+            {
+                JpegThrowHelper.ThrowBadMarker("SOFn", remaining);
+            }
 
             // 1 byte: Bits/sample precision
             byte precision = this.temp[0];
@@ -1161,7 +1164,7 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
             // Validate: componentCount more than 4 can lead to a buffer overflow during stream
             // reading so we must limit it to 4
             // We do not support jpeg images with more than 4 components anyway
-            if (componentCount > 4)
+            if (componentCount != 1 && componentCount != 3 && componentCount != 4)
             {
                 JpegThrowHelper.ThrowNotSupportedComponentCount(componentCount);
             }
@@ -1178,7 +1181,10 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
             }
 
             // components*3 bytes: component data
-            stream.Read(this.temp, 0, remaining);
+            if (stream.Read(this.temp, 0, remaining) != remaining)
+            {
+                JpegThrowHelper.ThrowBadMarker("SOFn", remaining);
+            }
 
             // No need to pool this. They max out at 4
             this.Frame.ComponentIds = new byte[componentCount];
@@ -1267,9 +1273,20 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
                 Span<byte> huffmanValuesSpan = bufferSpan.Slice(codeLengthsByteSize, codeValuesMaxByteSize);
                 Span<uint> tableWorkspace = MemoryMarshal.Cast<byte, uint>(bufferSpan.Slice(codeLengthsByteSize + codeValuesMaxByteSize));
 
-                for (int i = 2; i < remaining;)
+                while (length > 0)
                 {
-                    byte huffmanTableSpec = (byte)stream.ReadByte();
+                    if (length < codeLengthsByteSize)
+                    {
+                        JpegThrowHelper.ThrowBadMarker("DHT", length);
+                    }
+
+                    int spec = stream.ReadByte();
+                    if (spec < 0)
+                    {
+                        JpegThrowHelper.ThrowBadMarker("DHT", length);
+                    }
+
+                    byte huffmanTableSpec = (byte)spec;
                     int tableType = huffmanTableSpec >> 4;
                     int tableIndex = huffmanTableSpec & 15;
 
@@ -1285,7 +1302,11 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
                         JpegThrowHelper.ThrowInvalidImageContentException($"Bad huffman table index: {tableIndex}.");
                     }
 
-                    stream.Read(huffmanLegthsSpan, 1, 16);
+                    huffmanLegthsSpan[0] = 0;
+                    if (stream.Read(huffmanLegthsSpan, 1, 16) != 16)
+                    {
+                        JpegThrowHelper.ThrowBadMarker("DHT", length);
+                    }
 
                     int codeLengthSum = 0;
                     for (int j = 1; j < 17; j++)
@@ -1300,9 +1321,12 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
                         JpegThrowHelper.ThrowInvalidImageContentException("Huffman table has excessive length.");
                     }
 
-                    stream.Read(huffmanValuesSpan, 0, codeLengthSum);
+                    if (stream.Read(huffmanValuesSpan, 0, codeLengthSum) != codeLengthSum)
+                    {
+                        JpegThrowHelper.ThrowBadMarker("DHT", length);
+                    }
 
-                    i += 17 + codeLengthSum;
+                    length -= codeLengthSum;
 
                     this.scanDecoder.BuildHuffmanTable(
                         tableType,
@@ -1344,7 +1368,7 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
             int selectorsCount = stream.ReadByte();
 
             // Validate: 0 < count <= totalComponents
-            if (selectorsCount == 0 || selectorsCount > this.Frame.ComponentCount)
+            if (selectorsCount <= 0 || selectorsCount > this.Frame.ComponentCount)
             {
                 // TODO: extract as separate method?
                 JpegThrowHelper.ThrowInvalidImageContentException($"Invalid number of components in scan: {selectorsCount}.");
