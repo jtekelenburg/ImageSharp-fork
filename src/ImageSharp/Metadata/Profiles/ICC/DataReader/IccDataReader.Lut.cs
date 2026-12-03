@@ -26,6 +26,12 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The read LUT</returns>
         public IccLut ReadLut16(int count)
         {
+            if (count < 0 || this.currentIndex < 0 || this.currentIndex > this.data.Length ||
+                count > (this.data.Length - this.currentIndex) / 2)
+            {
+                throw new InvalidIccProfileException("Invalid LUT length.");
+            }
+
             var values = new ushort[count];
             for (int i = 0; i < count; i++)
             {
@@ -45,6 +51,13 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The read CLUT</returns>
         public IccClut ReadClut(int inChannelCount, int outChannelCount, bool isFloat)
         {
+            ValidateClutChannels(inChannelCount, outChannelCount);
+            int headerLength = isFloat ? 16 : 20;
+            if (this.currentIndex < 0 || this.currentIndex > this.data.Length - headerLength)
+            {
+                throw new InvalidIccProfileException("Truncated CLUT header.");
+            }
+
             // Grid-points are always 16 bytes long but only 0-inChCount are used
             var gridPointCount = new byte[inChannelCount];
             Buffer.BlockCopy(this.data, this.AddIndex(16), gridPointCount, 0, inChannelCount);
@@ -78,13 +91,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccClut ReadClut8(int inChannelCount, int outChannelCount, byte[] gridPointCount)
         {
             int start = this.currentIndex;
-            int length = 0;
-            for (int i = 0; i < inChannelCount; i++)
-            {
-                length += (int)Math.Pow(gridPointCount[i], inChannelCount);
-            }
-
-            length /= inChannelCount;
+            int length = this.GetClutLength(inChannelCount, outChannelCount, gridPointCount, 1);
 
             const float Max = byte.MaxValue;
 
@@ -112,13 +119,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccClut ReadClut16(int inChannelCount, int outChannelCount, byte[] gridPointCount)
         {
             int start = this.currentIndex;
-            int length = 0;
-            for (int i = 0; i < inChannelCount; i++)
-            {
-                length += (int)Math.Pow(gridPointCount[i], inChannelCount);
-            }
-
-            length /= inChannelCount;
+            int length = this.GetClutLength(inChannelCount, outChannelCount, gridPointCount, 2);
 
             const float Max = ushort.MaxValue;
 
@@ -146,13 +147,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccClut ReadClutF32(int inChCount, int outChCount, byte[] gridPointCount)
         {
             int start = this.currentIndex;
-            int length = 0;
-            for (int i = 0; i < inChCount; i++)
-            {
-                length += (int)Math.Pow(gridPointCount[i], inChCount);
-            }
-
-            length /= inChCount;
+            int length = this.GetClutLength(inChCount, outChCount, gridPointCount, 4);
 
             var values = new float[length][];
             for (int i = 0; i < length; i++)
@@ -166,6 +161,38 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
 
             this.currentIndex = start + (length * outChCount * 4);
             return new IccClut(values, gridPointCount, IccClutDataType.Float);
+        }
+
+        private static void ValidateClutChannels(int input, int output)
+        {
+            if (input < 1 || input > 15 || output < 1 || output > 15)
+            {
+                throw new InvalidIccProfileException("Invalid CLUT channel count.");
+            }
+        }
+
+        private int GetClutLength(int input, int output, byte[] grid, int bytesPerValue)
+        {
+            ValidateClutChannels(input, output);
+            if (grid == null || grid.Length != input ||
+                this.currentIndex < 0 || this.currentIndex > this.data.Length)
+            {
+                throw new InvalidIccProfileException("Invalid CLUT dimensions.");
+            }
+
+            int maxEntries = (this.data.Length - this.currentIndex) / (output * bytesPerValue);
+            int entries = 1;
+            for (int i = 0; i < input; i++)
+            {
+                if (grid[i] == 0 || entries > maxEntries / grid[i])
+                {
+                    throw new InvalidIccProfileException("CLUT grid exceeds available data.");
+                }
+
+                entries *= grid[i];
+            }
+
+            return entries;
         }
     }
 }
