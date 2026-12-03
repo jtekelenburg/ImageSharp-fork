@@ -65,6 +65,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <returns>The number of bytes written.</returns>
         public int WriteTo(Span<byte> buffer, int offset)
         {
+            if (offset < 0 || offset > buffer.Length || this.Length > buffer.Length - offset)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid TIFF LZW output range");
+            }
+
             if (this.Length == 0)
             {
                 return 0;
@@ -78,11 +83,6 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
             LzwString e = this;
             int endIdx = this.Length - 1;
-            if (endIdx >= buffer.Length)
-            {
-                TiffThrowHelper.ThrowImageFormatException("Error reading lzw compressed stream. Either pixel buffer to write to is to small or code length is invalid!");
-            }
-
             for (int i = endIdx; i >= 0; i--)
             {
                 buffer[offset + i] = e.value;
