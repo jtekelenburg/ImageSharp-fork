@@ -508,6 +508,15 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Compressors
                 throw new ArgumentException("Invalid CCITT strip dimensions.");
             }
 
+            // The run encoders require strictly bilevel input to guarantee progress.
+            for (int i = 0; i < pixelsAsGray.Length; i++)
+            {
+                if (pixelsAsGray[i] != 0 && pixelsAsGray[i] != 255)
+                {
+                    throw new ArgumentException("CCITT compression requires bilevel pixels.", nameof(pixelsAsGray));
+                }
+            }
+
             this.compressedDataBuffer.Clear();
             Span<byte> compressedData = this.compressedDataBuffer.GetSpan();
 
@@ -541,13 +550,14 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Compressors
             }
 
             // Allow for expansion, per-row framing and the final end-of-block marker.
-            long maxNeededBytes = (((long)this.Width * 4) + 8) * rowsPerStrip + 4;
-            if (maxNeededBytes > int.MaxValue)
+            long bytesPerRow = ((long)this.Width * 4) + 8;
+            if (bytesPerRow > (int.MaxValue - 4L) / rowsPerStrip)
             {
                 throw new ArgumentOutOfRangeException(nameof(rowsPerStrip));
             }
 
-            IMemoryOwner<byte> replacement = this.Allocator.Allocate<byte>((int)maxNeededBytes);
+            int maxNeededBytes = (int)(bytesPerRow * rowsPerStrip + 4);
+            IMemoryOwner<byte> replacement = this.Allocator.Allocate<byte>(maxNeededBytes);
             this.compressedDataBuffer?.Dispose();
             this.compressedDataBuffer = replacement;
         }
