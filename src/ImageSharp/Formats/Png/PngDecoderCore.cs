@@ -1372,6 +1372,14 @@ namespace SixLabors.ImageSharp.Formats.Png
                 int bytesRead = inflateStream.CompressedStream.Read(this.buffer, 0, this.buffer.Length);
                 while (bytesRead != 0)
                 {
+                    // Limit expanded text metadata independently of compressed input size.
+                    const int MaxExpandedTextBytes = 16 * 1024 * 1024;
+                    if (bytesRead > MaxExpandedTextBytes - uncompressedBytes.Count)
+                    {
+                        value = null;
+                        return false;
+                    }
+
                     uncompressedBytes.AddRange(this.buffer.AsSpan(0, bytesRead).ToArray());
                     bytesRead = inflateStream.CompressedStream.Read(this.buffer, 0, this.buffer.Length);
                 }
@@ -1434,7 +1442,7 @@ namespace SixLabors.ImageSharp.Formats.Png
                 return false;
             }
 
-            while (length < 0 || length > (this.currentStream.Length - this.currentStream.Position))
+            while (length < 0 || length > (this.currentStream.Length - this.currentStream.Position - 8))
             {
                 // Not a valid chunk so try again until we reach a known chunk.
                 if (!this.TryReadChunkLength(out length))
