@@ -167,6 +167,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             else
             {
                 // The type is not know, so the values need be read
+                this.ValidateEntryCount(channelCount, 8);
                 double[][] values = new double[channelCount][];
                 for (int i = 0; i < channelCount; i++)
                 {
@@ -195,6 +196,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccColorantTableTagDataEntry ReadColorantTableTagDataEntry()
         {
             uint colorantCount = this.ReadUInt32();
+            this.ValidateEntryCount(colorantCount, 38);
             var cdata = new IccColorantTableEntry[colorantCount];
             for (int i = 0; i < colorantCount; i++)
             {
@@ -222,6 +224,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 return new IccCurveTagDataEntry(this.ReadUFix8());
             }
 
+            this.ValidateEntryCount(pointCount, 2);
             float[] cdata = new float[pointCount];
             for (int i = 0; i < pointCount; i++)
             {
@@ -475,6 +478,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             uint recordCount = this.ReadUInt32();
 
             this.ReadUInt32();  // Record size (always 12)
+            this.ValidateEntryCount(recordCount, 12);
             var text = new IccLocalizedString[recordCount];
 
             var culture = new CultureInfo[recordCount];
@@ -542,6 +546,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             this.ReadUInt16();
             uint elementCount = this.ReadUInt32();
 
+            this.ValidateEntryCount(elementCount, 8);
             var positionTable = new IccPositionNumber[elementCount];
             for (int i = 0; i < elementCount; i++)
             {
@@ -570,6 +575,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             string prefix = this.ReadAsciiString(32);
             string suffix = this.ReadAsciiString(32);
 
+            this.ValidateEntryCount(colorCount, 38);
             var colors = new IccNamedColor[colorCount];
             for (int i = 0; i < colorCount; i++)
             {
@@ -595,6 +601,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccProfileSequenceDescTagDataEntry ReadProfileSequenceDescTagDataEntry()
         {
             uint count = this.ReadUInt32();
+            this.ValidateEntryCount(count, 20);
             var description = new IccProfileDescription[count];
             for (int i = 0; i < count; i++)
             {
@@ -612,6 +619,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         {
             int start = this.currentIndex - 8; // 8 is the tag header size
             uint count = this.ReadUInt32();
+            this.ValidateEntryCount(count, 8);
             var table = new IccPositionNumber[count];
             for (int i = 0; i < count; i++)
             {
@@ -641,6 +649,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             ushort channelCount = this.ReadUInt16();
             ushort measurementCount = this.ReadUInt16();
 
+            this.ValidateEntryCount(measurementCount, 4);
             uint[] offset = new uint[measurementCount];
             for (int i = 0; i < measurementCount; i++)
             {
@@ -875,6 +884,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         {
             var flags = (IccScreeningFlag)this.ReadInt32();
             uint channelCount = this.ReadUInt32();
+            this.ValidateEntryCount(channelCount, 12);
             var channels = new IccScreeningChannel[channelCount];
             for (int i = 0; i < channels.Length; i++)
             {
@@ -892,6 +902,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccUcrBgTagDataEntry ReadUcrBgTagDataEntry(uint size)
         {
             uint ucrCount = this.ReadUInt32();
+            this.ValidateEntryCount(ucrCount, 2);
             ushort[] ucrCurve = new ushort[ucrCount];
             for (int i = 0; i < ucrCurve.Length; i++)
             {
@@ -899,6 +910,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             }
 
             uint bgCount = this.ReadUInt32();
+            this.ValidateEntryCount(bgCount, 2);
             ushort[] bgCurve = new ushort[bgCount];
             for (int i = 0; i < bgCurve.Length; i++)
             {
@@ -911,6 +923,15 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             string description = this.ReadAsciiString(descriptionLength);
 
             return new IccUcrBgTagDataEntry(ucrCurve, bgCurve, description);
+        }
+
+        private void ValidateEntryCount(uint count, int minimumBytesPerEntry)
+        {
+            if (this.currentIndex < 0 || this.currentIndex > this.data.Length ||
+                count > (uint)((this.data.Length - this.currentIndex) / minimumBytesPerEntry))
+            {
+                throw new InvalidIccProfileException("ICC entry count exceeds available data.");
+            }
         }
     }
 }
