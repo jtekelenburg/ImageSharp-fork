@@ -1293,6 +1293,11 @@ namespace SixLabors.ImageSharp.Formats.Png
                 return;
             }
 
+            if (data.Length - zeroIndexKeyword < 3)
+            {
+                return;
+            }
+
             byte compressionFlag = data[zeroIndexKeyword + 1];
             if (!(compressionFlag == 0 || compressionFlag == 1))
             {
@@ -1317,6 +1322,11 @@ namespace SixLabors.ImageSharp.Formats.Png
 
             int translatedKeywordStartIdx = langStartIdx + languageLength + 1;
             int translatedKeywordLength = data.Slice(translatedKeywordStartIdx).IndexOf((byte)0);
+            if (translatedKeywordLength < 0)
+            {
+                return;
+            }
+
             string translatedKeyword = PngConstants.TranslatedEncoding.GetString(data.Slice(translatedKeywordStartIdx, translatedKeywordLength));
 
             ReadOnlySpan<byte> keywordBytes = data.Slice(0, zeroIndexKeyword);
