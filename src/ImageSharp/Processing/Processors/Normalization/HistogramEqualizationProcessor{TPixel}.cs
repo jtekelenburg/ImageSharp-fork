@@ -143,7 +143,12 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
         {
             // TODO: We need a bulk per span equivalent.
             var vector = sourcePixel.ToVector4();
-            return ColorNumerics.GetBT709Luminance(ref vector, luminanceLevels);
+            return GetBoundedLuminance(ref vector, luminanceLevels);
+        }
+        protected static int GetBoundedLuminance(ref System.Numerics.Vector4 vector, int levels)
+        {
+            int index = ColorNumerics.GetBT709Luminance(ref vector, levels);
+            return index < 0 ? 0 : Math.Min(index, levels - 1);
         }
     }
 }
