@@ -124,6 +124,8 @@ namespace SixLabors.ImageSharp.Formats.Png
         /// </summary>
         private bool hasImageData;
 
+        private bool hasHeader;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="PngDecoderCore"/> class.
         /// </summary>
@@ -1023,9 +1025,20 @@ namespace SixLabors.ImageSharp.Formats.Png
         /// <param name="data">The <see cref="T:ReadOnlySpan{byte}"/> containing data.</param>
         private void ReadHeaderChunk(PngMetadata pngMetadata, ReadOnlySpan<byte> data)
         {
+            if (this.hasHeader || data.Length != 13)
+            {
+                throw new InvalidImageContentException("Invalid or duplicate PNG header.");
+            }
+
             this.header = PngHeader.Parse(data);
 
             this.header.Validate();
+            if (this.header.Width <= 0 || this.header.Height <= 0)
+            {
+                throw new InvalidImageContentException("Invalid PNG dimensions.");
+            }
+
+            this.hasHeader = true;
 
             pngMetadata.BitDepth = (PngBitDepth)this.header.BitDepth;
             pngMetadata.ColorType = this.header.ColorType;
@@ -1489,6 +1502,18 @@ namespace SixLabors.ImageSharp.Formats.Png
             }
 
             PngChunkType type = this.ReadChunkType();
+            if (!this.hasHeader && type != PngChunkType.Header)
+            {
+                throw new InvalidImageContentException("PNG header must precede other chunks.");
+            }
+
+            if ((type == PngChunkType.Header && length != 13) ||
+                (type == PngChunkType.Palette && (length == 0 || length > 768 || length % 3 != 0)) ||
+                (type == PngChunkType.Transparency && length > 256) ||
+                (type == PngChunkType.End && length != 0))
+            {
+                throw new InvalidImageContentException("Invalid PNG chunk size.");
+            }
 
             // If we're reading color metadata only we're only interested in the IHDR and tRNS chunks.
             // We can skip all other chunk data in the stream for better performance.
