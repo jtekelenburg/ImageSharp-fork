@@ -193,10 +193,17 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
         {
             if (this.subIfds is not null)
             {
-                foreach (ulong subIfdOffset in this.subIfds)
+                var visited = new HashSet<ulong>();
+                for (int i = 0; i < this.subIfds.Count && i < 1024; i++)
                 {
-                    this.ReadValues(values, (uint)subIfdOffset);
+                    ulong subIfdOffset = this.subIfds[i];
+                    if (subIfdOffset != 0 && subIfdOffset <= uint.MaxValue && visited.Add(subIfdOffset))
+                    {
+                        this.ReadValues(values, (uint)subIfdOffset);
+                    }
                 }
+
+                this.subIfds.Clear();
             }
         }
 
@@ -398,13 +405,18 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
                 return;
             }
 
-            uint size = numberOfComponents * ExifDataTypes.GetSize(dataType);
+            ulong size = (ulong)numberOfComponents * ExifDataTypes.GetSize(dataType);
+            if (size > int.MaxValue)
+            {
+                this.AddInvalidTag(new UnkownExifTag(tag));
+                return;
+            }
             if (size > 4)
             {
                 uint newOffset = this.ConvertToUInt32(offsetBuffer);
 
                 // Ensure that the new index does not overrun the data.
-                if (newOffset > int.MaxValue || (newOffset + size) > this.data.Length)
+                if (newOffset > int.MaxValue || (ulong)newOffset + size > (ulong)this.data.Length)
                 {
                     this.AddInvalidTag(new UnkownExifTag(tag));
                     return;
@@ -474,11 +486,18 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
                 return;
             }
 
-            ulong size = numberOfComponents * ExifDataTypes.GetSize(dataType);
+            ulong componentSize = ExifDataTypes.GetSize(dataType);
+            if (componentSize == 0 || numberOfComponents > (ulong)int.MaxValue / componentSize)
+            {
+                this.AddInvalidTag(new UnkownExifTag(tag));
+                return;
+            }
+
+            ulong size = numberOfComponents * componentSize;
             if (size > 8)
             {
                 ulong newOffset = this.ConvertToUInt64(offsetBuffer);
-                if (newOffset > ulong.MaxValue || newOffset > ((ulong)this.data.Length - size))
+                if (size > (ulong)this.data.Length || newOffset > (ulong)this.data.Length - size)
                 {
                     this.AddInvalidTag(new UnkownExifTag(tag));
                     return;
