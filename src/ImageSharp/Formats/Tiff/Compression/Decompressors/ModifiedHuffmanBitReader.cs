@@ -26,7 +26,8 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         }
 
         /// <inheritdoc/>
-        public override bool HasMoreData => this.Position < (ulong)this.DataLength - 1 || ((uint)(this.BitsRead - 1) < (7 - 1));
+        public override bool HasMoreData => this.Position < (ulong)this.DataLength &&
+            (this.Position + 1 < (ulong)this.DataLength || this.BitsRead < 8);
 
         /// <inheritdoc/>
         public override bool IsEndOfScanLine
