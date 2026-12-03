@@ -17,6 +17,20 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// </summary>
         /// <param name="info">The table entry with reading information</param>
         /// <returns>the tag data entry</returns>
+        public IccTagDataEntry ReadIsolatedTagDataEntry(IccTagTableEntry info)
+        {
+            if (info.Offset > this.data.Length || info.DataSize < 8 ||
+                info.DataSize > this.data.Length - info.Offset)
+            {
+                throw new InvalidIccProfileException("Invalid ICC tag range.");
+            }
+
+            var payload = new byte[(int)info.DataSize];
+            Buffer.BlockCopy(this.data, (int)info.Offset, payload, 0, payload.Length);
+            var isolated = new IccDataReader(payload);
+            return isolated.ReadTagDataEntry(new IccTagTableEntry(info.Signature, 0, info.DataSize));
+        }
+
         public IccTagDataEntry ReadTagDataEntry(IccTagTableEntry info)
         {
             this.currentIndex = (int)info.Offset;
