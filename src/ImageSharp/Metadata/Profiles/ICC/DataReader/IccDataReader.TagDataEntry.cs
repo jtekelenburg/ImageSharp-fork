@@ -558,11 +558,20 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 positionTable[i] = this.ReadPositionNumber();
             }
 
+            int tableEnd = this.currentIndex;
             var elements = new IccMultiProcessElement[elementCount];
             for (int i = 0; i < elementCount; i++)
             {
-                this.currentIndex = this.ResolveRelativeOffset(start, positionTable[i].Offset, 12);
-                elements[i] = this.ReadMultiProcessElement();
+                int position = this.ResolveRelativeOffset(start, positionTable[i].Offset, 8);
+                uint size = positionTable[i].Size;
+                if (position < tableEnd || size < 8 || size > this.data.Length - position)
+                {
+                    throw new InvalidIccProfileException("Invalid ICC process element range.");
+                }
+
+                byte[] payload = new byte[(int)size];
+                Buffer.BlockCopy(this.data, position, payload, 0, payload.Length);
+                elements[i] = new IccDataReader(payload).ReadMultiProcessElement();
             }
 
             return new IccMultiProcessElementsTagDataEntry(elements);
