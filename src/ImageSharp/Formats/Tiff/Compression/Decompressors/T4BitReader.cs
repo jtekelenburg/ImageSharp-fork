@@ -213,8 +213,21 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         public T4BitReader(Stream input, TiffFillOrder fillOrder, int bytesToRead, MemoryAllocator allocator, bool eolPadding = false)
         {
             this.fillOrder = fillOrder;
+            if (bytesToRead <= 0 || bytesToRead > input.Length - input.Position)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid CCITT compressed data length");
+            }
+
             this.Data = allocator.Allocate<byte>(bytesToRead);
-            this.ReadImageDataFromStream(input, bytesToRead);
+            try
+            {
+                this.ReadImageDataFromStream(input, bytesToRead);
+            }
+            catch
+            {
+                this.Data.Dispose();
+                throw;
+            }
 
             this.DataLength = bytesToRead;
             this.BitsRead = 0;
@@ -327,11 +340,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                 {
                     if (this.IsWhiteRun)
                     {
-                        this.RunLength += this.WhiteMakeupCodeRunLength();
+                        this.AddRunLength(this.WhiteMakeupCodeRunLength());
                     }
                     else
                     {
-                        this.RunLength += this.BlackMakeupCodeRunLength();
+                        this.AddRunLength(this.BlackMakeupCodeRunLength());
                     }
 
                     this.isStartOfRow = false;
@@ -354,11 +367,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     if (this.IsWhiteRun)
                     {
-                        this.RunLength += this.WhiteTerminatingCodeRunLength();
+                        this.AddRunLength(this.WhiteTerminatingCodeRunLength());
                     }
                     else
                     {
-                        this.RunLength += this.BlackTerminatingCodeRunLength();
+                        this.AddRunLength(this.BlackTerminatingCodeRunLength());
                     }
 
                     this.terminationCodeFound = true;
@@ -806,11 +819,26 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             return false;
         }
 
+        private void AddRunLength(uint length)
+        {
+            if (length > int.MaxValue - (long)this.RunLength)
+            {
+                TiffThrowHelper.ThrowImageFormatException("CCITT run length overflow");
+            }
+
+            this.RunLength += length;
+        }
+
         private uint GetBit()
         {
             if (this.BitsRead >= 8)
             {
                 this.LoadNewByte();
+            }
+
+            if (this.Position >= (ulong)this.DataLength)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Unexpected end of CCITT compressed data");
             }
 
             Span<byte> dataSpan = this.Data.GetSpan();
@@ -834,8 +862,18 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
         private void ReadImageDataFromStream(Stream input, int bytesToRead)
         {
-            Span<byte> dataSpan = this.Data.GetSpan();
-            input.Read(dataSpan, 0, bytesToRead);
+            Span<byte> dataSpan = this.Data.GetSpan().Slice(0, bytesToRead);
+            int totalRead = 0;
+            while (totalRead < bytesToRead)
+            {
+                int read = input.Read(dataSpan.Slice(totalRead));
+                if (read <= 0)
+                {
+                    TiffThrowHelper.ThrowImageFormatException("Truncated CCITT compressed data");
+                }
+
+                totalRead += read;
+            }
 
             if (this.fillOrder == TiffFillOrder.LeastSignificantBitFirst)
             {
