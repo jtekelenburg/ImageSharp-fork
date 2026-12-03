@@ -119,6 +119,11 @@ namespace SixLabors.ImageSharp.Formats.Jpeg.Components.Decoder
 
             this.scanComponentCount = scanComponentCount;
 
+            if (this.frame.Progressive)
+            {
+                this.CheckProgressiveData();
+            }
+
             this.scanBuffer = new HuffmanScanBuffer(this.stream);
 
             bool fullScan = this.frame.Progressive || this.frame.MultiScan;
@@ -317,7 +322,7 @@ namespace SixLabors.ImageSharp.Formats.Jpeg.Components.Decoder
             // Validate successive scan parameters.
             // Logic has been adapted from libjpeg.
             // See Table B.3 – Scan header parameter size and values. itu-t81.pdf
-            bool invalid = false;
+            bool invalid = this.SpectralStart < 0 || this.SpectralStart > 63 || this.SpectralEnd < 0 || this.SuccessiveHigh < 0 || this.SuccessiveHigh > 13 || this.SuccessiveLow < 0;
             if (this.SpectralStart == 0)
             {
                 if (this.SpectralEnd != 0)
@@ -364,8 +369,6 @@ namespace SixLabors.ImageSharp.Formats.Jpeg.Components.Decoder
 
         private void ParseProgressiveData()
         {
-            this.CheckProgressiveData();
-
             if (this.scanComponentCount == 1)
             {
                 this.ParseProgressiveDataNonInterleaved();
@@ -386,6 +389,7 @@ namespace SixLabors.ImageSharp.Formats.Jpeg.Components.Decoder
 
             for (int j = 0; j < mcusPerColumn; j++)
             {
+                this.cancellationToken.ThrowIfCancellationRequested();
                 for (int i = 0; i < mcusPerLine; i++)
                 {
                     // Scan an interleaved mcu... process components in order
