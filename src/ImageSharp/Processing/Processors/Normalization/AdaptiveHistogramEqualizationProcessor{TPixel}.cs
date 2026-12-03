@@ -58,8 +58,20 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
         {
             int sourceWidth = source.Width;
             int sourceHeight = source.Height;
-            int tileWidth = (int)MathF.Ceiling(sourceWidth / (float)this.Tiles);
-            int tileHeight = (int)MathF.Ceiling(sourceHeight / (float)this.Tiles);
+            int tileWidth = (int)(((long)sourceWidth + this.Tiles - 1) / this.Tiles);
+            int tileHeight = (int)(((long)sourceHeight + this.Tiles - 1) / this.Tiles);
+            if (tileWidth < 2 || tileHeight < 2 ||
+                (long)(this.Tiles - 1) * tileWidth >= sourceWidth ||
+                (long)(this.Tiles - 1) * tileHeight >= sourceHeight)
+            {
+                return;
+            }
+
+            if ((long)tileWidth * tileHeight > int.MaxValue ||
+                (long)this.Tiles * this.Tiles * this.LuminanceLevels > int.MaxValue / sizeof(int))
+            {
+                throw new InvalidOperationException("Histogram tile storage exceeds supported range.");
+            }
             int tileCount = this.Tiles;
             int halfTileWidth = tileWidth / 2;
             int halfTileHeight = tileHeight / 2;
@@ -288,8 +300,8 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             int luminanceLevels)
         {
             int luminance = GetLuminance(sourcePixel, luminanceLevels);
-            float tx = tileX / (float)(tileWidth - 1);
-            float ty = tileY / (float)(tileHeight - 1);
+            float tx = tileX / (float)Math.Max(1, tileWidth - 1);
+            float ty = tileY / (float)Math.Max(1, tileHeight - 1);
 
             int yTop = cdfY;
             int yBottom = Math.Min(tileCountY - 1, yTop + 1);
@@ -332,7 +344,7 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             int luminanceLevels)
         {
             int luminance = GetLuminance(sourcePixel, luminanceLevels);
-            float tx = tilePos / (float)(tileWidth - 1);
+            float tx = tilePos / (float)Math.Max(1, tileWidth - 1);
 
             float cdfLuminance1 = cdfData.RemapGreyValue(tileX1, tileY1, luminance);
             float cdfLuminance2 = cdfData.RemapGreyValue(tileX2, tileY2, luminance);
@@ -539,8 +551,8 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             {
                 int cdfMin = this.cdfMinBuffer2D[tilesX, tilesY];
                 Span<int> cdfSpan = this.GetCdfLutSpan(tilesX, tilesY);
-                return (this.pixelsInTile - cdfMin) == 0
-                           ? cdfSpan[luminance] / this.pixelsInTile
+                return (this.pixelsInTile - cdfMin) <= 0
+                           ? cdfSpan[luminance] / (float)Math.Max(1, this.pixelsInTile)
                            : cdfSpan[luminance] / (float)(this.pixelsInTile - cdfMin);
             }
 
