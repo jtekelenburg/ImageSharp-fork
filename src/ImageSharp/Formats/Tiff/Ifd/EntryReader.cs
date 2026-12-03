@@ -23,7 +23,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff
         {
             if (!isBigTiff)
             {
-                this.ReadValues(this.Values, (uint)ifdOffset);
+                this.ReadValues(this.Values, (uint)ifdOffset, strict: true);
                 this.NextIfdOffset = this.ReadUInt32();
 
                 this.ReadSubIfd(this.Values);
