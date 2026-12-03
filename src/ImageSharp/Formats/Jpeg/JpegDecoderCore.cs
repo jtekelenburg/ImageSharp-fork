@@ -1047,7 +1047,11 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
                             JpegThrowHelper.ThrowBadMarker(nameof(JpegConstants.Markers.DQT), remaining);
                         }
 
-                        stream.Read(this.temp, 0, 64);
+                        if (stream.Read(this.temp, 0, 64) != 64)
+                        {
+                            JpegThrowHelper.ThrowBadMarker("DQT", remaining);
+                        }
+
                         remaining -= 64;
 
                         // Parsing quantization table & saving it in natural order
@@ -1068,7 +1072,11 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
                             JpegThrowHelper.ThrowBadMarker(nameof(JpegConstants.Markers.DQT), remaining);
                         }
 
-                        stream.Read(this.temp, 0, 128);
+                        if (stream.Read(this.temp, 0, 128) != 128)
+                        {
+                            JpegThrowHelper.ThrowBadMarker("DQT", remaining);
+                        }
+
                         remaining -= 128;
 
                         // Parsing quantization table & saving it in natural order
@@ -1198,6 +1206,13 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
             {
                 // 1 byte: component identifier
                 byte componentId = this.temp[index];
+                for (int j = 0; j < i; j++)
+                {
+                    if (this.Frame.ComponentIds[j] == componentId)
+                    {
+                        JpegThrowHelper.ThrowInvalidImageContentException("Duplicate JPEG frame component.");
+                    }
+                }
 
                 // 1 byte: component sampling factors
                 byte hv = this.temp[index + 1];
@@ -1382,7 +1397,12 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
             }
 
             // selectorsCount*2 bytes: component index + huffman tables indices
-            stream.Read(this.temp, 0, selectorsBytes);
+            if (stream.Read(this.temp, 0, selectorsBytes) != selectorsBytes)
+            {
+                JpegThrowHelper.ThrowBadMarker("SOS", remaining);
+            }
+
+            int seenComponents = 0;
 
             this.Frame.MultiScan = this.Frame.ComponentCount != selectorsCount;
             for (int i = 0; i < selectorsBytes; i += 2)
@@ -1408,6 +1428,13 @@ namespace SixLabors.ImageSharp.Formats.Jpeg
                     JpegThrowHelper.ThrowInvalidImageContentException($"Unknown component id in scan: {componentSelectorId}.");
                 }
 
+                int componentMask = 1 << componentIndex;
+                if ((seenComponents & componentMask) != 0)
+                {
+                    JpegThrowHelper.ThrowInvalidImageContentException("Duplicate JPEG scan component.");
+                }
+
+                seenComponents |= componentMask;
                 this.Frame.ComponentOrder[i / 2] = (byte)componentIndex;
 
                 JpegComponent component = this.Frame.Components[componentIndex];
