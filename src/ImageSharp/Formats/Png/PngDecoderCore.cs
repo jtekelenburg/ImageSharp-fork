@@ -405,7 +405,18 @@ namespace SixLabors.ImageSharp.Formats.Png
                 return false;
             }
 
-            buffer = this.memoryAllocator.Allocate<byte>(bytesPerScanline * 8 / bits, AllocationOptions.Clean);
+            if ((bits != 1 && bits != 2 && bits != 4) || bytesPerScanline < 0 || bytesPerScanline > source.Length)
+            {
+                throw new InvalidImageContentException("Invalid PNG packed scanline.");
+            }
+
+            long expandedLength = (long)bytesPerScanline * (8 / bits);
+            if (expandedLength > int.MaxValue)
+            {
+                throw new InvalidImageContentException("PNG expanded scanline exceeds supported size.");
+            }
+
+            buffer = this.memoryAllocator.Allocate<byte>((int)expandedLength, AllocationOptions.Clean);
             ref byte sourceRef = ref MemoryMarshal.GetReference(source);
             ref byte resultRef = ref buffer.GetReference();
             int mask = 0xFF >> (8 - bits);
@@ -548,15 +559,20 @@ namespace SixLabors.ImageSharp.Formats.Png
         private int CalculateScanlineLength(int width)
         {
             int mod = this.header.BitDepth == 16 ? 16 : 8;
-            int scanlineLength = width * this.header.BitDepth * this.bytesPerPixel;
-
-            int amount = scanlineLength % mod;
-            if (amount != 0)
+            if (width < 0 || this.header.BitDepth <= 0 || this.bytesPerPixel <= 0)
             {
-                scanlineLength += mod - amount;
+                throw new InvalidImageContentException("Invalid PNG scanline dimensions.");
             }
 
-            return scanlineLength / mod;
+            long scanlineBits = (long)width * this.header.BitDepth * this.bytesPerPixel;
+            long scanlineLength = (scanlineBits + mod - 1) / mod;
+            // Reserve one byte for the scanline filter type.
+            if (scanlineLength >= int.MaxValue)
+            {
+                throw new InvalidImageContentException("PNG scanline exceeds supported size.");
+            }
+
+            return (int)scanlineLength;
         }
 
         /// <summary>
