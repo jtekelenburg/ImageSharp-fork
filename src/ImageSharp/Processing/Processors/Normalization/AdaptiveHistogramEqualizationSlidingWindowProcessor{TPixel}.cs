@@ -58,9 +58,22 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             MemoryAllocator memoryAllocator = this.Configuration.MemoryAllocator;
 
             var parallelOptions = new ParallelOptions { MaxDegreeOfParallelism = this.Configuration.MaxDegreeOfParallelism };
-            int tileWidth = source.Width / this.Tiles;
+            int tileWidth = Math.Min(source.Width / this.Tiles, source.Height);
+            // The sliding histogram uses symmetric half-window offsets.
+            tileWidth -= tileWidth % 2;
+            if (tileWidth < 2)
+            {
+                return;
+            }
+
             int tileHeight = tileWidth;
-            int pixelInTile = tileWidth * tileHeight;
+            long pixelCount = (long)tileWidth * tileHeight;
+            if (pixelCount > int.MaxValue)
+            {
+                throw new InvalidOperationException("Histogram window exceeds supported range.");
+            }
+
+            int pixelInTile = (int)pixelCount;
             int halfTileHeight = tileHeight / 2;
             int halfTileWidth = halfTileHeight;
             var slidingWindowInfos = new SlidingWindowInfos(tileWidth, tileHeight, halfTileWidth, halfTileHeight, pixelInTile);
@@ -384,8 +397,15 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
 
                         // Map the current pixel to the new equalized value.
                         int luminance = GetLuminance(this.source[x, y], this.processor.LuminanceLevels);
-                        float luminanceEqualized = Unsafe.Add(ref cdfBase, luminance) / numberOfPixelsMinusCdfMin;
+                        float luminanceEqualized = numberOfPixelsMinusCdfMin > 0
+                            ? Unsafe.Add(ref cdfBase, luminance) / numberOfPixelsMinusCdfMin
+                            : luminance / (float)Math.Max(1, this.processor.LuminanceLevels - 1);
                         this.targetPixels[x, y].FromVector4(new Vector4(luminanceEqualized, luminanceEqualized, luminanceEqualized, this.source[x, y].ToVector4().W));
+
+                        if (y == this.yEnd - 1)
+                        {
+                            break;
+                        }
 
                         // Remove top most row from the histogram, mirroring rows which exceeds the borders.
                         if (this.useFastPath)
