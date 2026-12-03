@@ -467,6 +467,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Compressors
         /// <param name="compressedData">The destination buffer to write the code to.</param>
         protected void WriteCode(uint codeLength, uint code, Span<byte> compressedData)
         {
+            if (codeLength > 32 || ((long)this.bytePosition * 8) + this.bitPosition + codeLength > (long)compressedData.Length * 8)
+            {
+                throw new InvalidOperationException("CCITT compressed output exceeds buffer capacity.");
+            }
+
             while (codeLength > 0)
             {
                 int bitNumber = (int)codeLength;
@@ -498,8 +503,10 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Compressors
         /// <param name="height">The strip height.</param>
         public override void CompressStrip(Span<byte> pixelsAsGray, int height)
         {
-            DebugGuard.IsTrue(pixelsAsGray.Length / height == this.Width, "Values must be equals");
-            DebugGuard.IsTrue(pixelsAsGray.Length % height == 0, "Values must be equals");
+            if (height <= 0 || this.Width <= 0 || (long)this.Width * height != pixelsAsGray.Length)
+            {
+                throw new ArgumentException("Invalid CCITT strip dimensions.");
+            }
 
             this.compressedDataBuffer.Clear();
             Span<byte> compressedData = this.compressedDataBuffer.GetSpan();
@@ -528,9 +535,21 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Compressors
         /// <inheritdoc/>
         public override void Initialize(int rowsPerStrip)
         {
-            // This is too much memory allocated, but just 1 bit per pixel will not do, if the compression rate is not good.
-            int maxNeededBytes = this.Width * rowsPerStrip;
-            this.compressedDataBuffer = this.Allocator.Allocate<byte>(maxNeededBytes);
+            if (this.Width <= 0 || rowsPerStrip <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(rowsPerStrip));
+            }
+
+            // Allow for expansion, per-row framing and the final end-of-block marker.
+            long maxNeededBytes = (((long)this.Width * 4) + 8) * rowsPerStrip + 4;
+            if (maxNeededBytes > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(nameof(rowsPerStrip));
+            }
+
+            IMemoryOwner<byte> replacement = this.Allocator.Allocate<byte>((int)maxNeededBytes);
+            this.compressedDataBuffer?.Dispose();
+            this.compressedDataBuffer = replacement;
         }
     }
 }
