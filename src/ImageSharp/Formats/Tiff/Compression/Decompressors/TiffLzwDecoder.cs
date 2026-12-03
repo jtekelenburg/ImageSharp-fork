@@ -52,6 +52,8 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// </summary>
         private readonly Stream stream;
 
+        private long remainingBytes;
+
         /// <summary>
         /// As soon as we use entry 4094 of the table (maxTableSize - 2), the lzw compressor write out a (12-bit) ClearCode.
         /// At this point, the compressor reinitializes the string table and then writes out 9-bit codes again.
@@ -97,10 +99,21 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <param name="stream">The stream to read from.</param>
         /// <exception cref="ArgumentNullException"><paramref name="stream" /> is null.</exception>
         public TiffLzwDecoder(Stream stream)
+            : this(stream, long.MaxValue)
+        {
+        }
+
+        public TiffLzwDecoder(Stream stream, long byteCount)
         {
             Guard.NotNull(stream, nameof(stream));
 
+            if (byteCount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(byteCount));
+            }
+
             this.stream = stream;
+            this.remainingBytes = byteCount;
 
             // TODO: Investigate a manner by which we can avoid this allocation.
             this.table = new LzwString[TableSize];
@@ -234,7 +247,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                 return EoiCode;
             }
 
-            int read = this.stream.ReadByte();
+            int read = this.ReadCompressedByte();
             if (read < 0)
             {
                 this.eofReached = true;
@@ -246,7 +259,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
             if (this.nextBits < this.bitsPerCode)
             {
-                read = this.stream.ReadByte();
+                read = this.ReadCompressedByte();
                 if (read < 0)
                 {
                     this.eofReached = true;
@@ -261,6 +274,22 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             this.nextBits -= this.bitsPerCode;
 
             return code;
+        }
+
+        private int ReadCompressedByte()
+        {
+            if (this.remainingBytes == 0)
+            {
+                return -1;
+            }
+
+            int value = this.stream.ReadByte();
+            if (value >= 0)
+            {
+                this.remainingBytes--;
+            }
+
+            return value;
         }
 
         private bool IsInTable(int code) => code >= 0 && code < this.tableLength && this.table[code] != null;
