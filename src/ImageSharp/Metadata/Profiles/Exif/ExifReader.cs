@@ -172,7 +172,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
         /// </summary>
         /// <param name="values">The values.</param>
         /// <param name="offset">The IFD offset.</param>
-        protected void ReadValues(List<IExifValue> values, uint offset)
+        protected void ReadValues(List<IExifValue> values, uint offset, bool strict = false)
         {
             if (offset > this.data.Length || this.data.Length - offset < 2)
             {
@@ -183,7 +183,12 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
             int count = this.ReadUInt16();
             if (count > (this.data.Length - this.data.Position) / 12)
             {
-                throw new InvalidImageContentException("Invalid EXIF directory entry count.");
+                if (strict)
+                {
+                    throw new ImageFormatException("Invalid TIFF directory entry count.");
+                }
+
+                count = (int)((this.data.Length - this.data.Position) / 12);
             }
 
             Span<byte> offsetBuffer = stackalloc byte[4];
