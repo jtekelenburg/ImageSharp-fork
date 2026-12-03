@@ -63,6 +63,14 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             bool eolPadding = this.faxCompressionOptions.HasFlag(FaxCompressionOptions.EolPadding);
             using var bitReader = new T4BitReader(stream, this.FillOrder, byteCount, this.Allocator, eolPadding);
 
+            if (this.width <= 0 || stripHeight <= 0 ||
+                (((long)this.width + 7) / 8) * stripHeight > buffer.Length ||
+                (((long)this.width + 7) / 8) * stripHeight > int.MaxValue / 8)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid CCITT T4 output dimensions");
+            }
+
+            long outputBits = (((long)this.width + 7) / 8) * stripHeight * 8;
             buffer.Clear();
             uint bitsWritten = 0;
             uint pixelWritten = 0;
@@ -72,6 +80,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                 if (bitReader.RunLength > 0)
                 {
+                    ValidateRun(bitsWritten, pixelWritten, bitReader.RunLength, this.width, outputBits);
                     this.WritePixelRun(buffer, bitReader, bitsWritten);
 
                     bitsWritten += bitReader.RunLength;
@@ -84,6 +93,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     uint pad = 8 - (bitsWritten % 8);
                     if (pad != 8)
                     {
+                        if (pad > outputBits - bitsWritten)
+                        {
+                            TiffThrowHelper.ThrowImageFormatException("Invalid CCITT T4 padding");
+                        }
+
                         BitWriterUtils.WriteBits(buffer, (int)bitsWritten, pad, 0);
                         bitsWritten += pad;
                     }
@@ -96,7 +110,17 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
             if (pixelWritten > 0 && pixelWritten < this.width)
             {
                 bitReader.ReadNextRun();
+                ValidateRun(bitsWritten, pixelWritten, bitReader.RunLength, this.width, outputBits);
                 this.WritePixelRun(buffer, bitReader, bitsWritten);
+            }
+        }
+
+        private static void ValidateRun(uint bitsWritten, uint pixelsWritten, uint runLength, int width, long outputBits)
+        {
+            if (pixelsWritten > width || runLength > (long)width - pixelsWritten ||
+                bitsWritten > outputBits || runLength > outputBits - bitsWritten)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid CCITT T4 scanline run");
             }
         }
 
