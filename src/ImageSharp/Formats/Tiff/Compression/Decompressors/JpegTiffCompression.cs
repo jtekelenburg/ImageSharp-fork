@@ -50,6 +50,12 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         /// <inheritdoc/>
         protected override void Decompress(BufferedReadStream stream, int byteCount, int stripHeight, Span<byte> buffer)
         {
+            if (byteCount <= 0 || byteCount > stream.Length - stream.Position)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid TIFF JPEG strip length");
+            }
+
+            buffer.Clear();
             if (this.jpegTables != null)
             {
                 using var jpegDecoder = new JpegDecoderCore(this.configuration, new JpegDecoder());
@@ -101,6 +107,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
         private static void CopyImageBytesToBuffer(Span<byte> buffer, Buffer2D<Rgb24> pixelBuffer)
         {
+            if ((long)pixelBuffer.Width * pixelBuffer.Height > buffer.Length / 3)
+            {
+                TiffThrowHelper.ThrowImageFormatException("TIFF JPEG output exceeds strip capacity");
+            }
+
             int offset = 0;
             for (int y = 0; y < pixelBuffer.Height; y++)
             {
@@ -113,6 +124,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
         private static void CopyImageBytesToBuffer(Span<byte> buffer, Buffer2D<L8> pixelBuffer)
         {
+            if ((long)pixelBuffer.Width * pixelBuffer.Height > buffer.Length / 1)
+            {
+                TiffThrowHelper.ThrowImageFormatException("TIFF JPEG output exceeds strip capacity");
+            }
+
             int offset = 0;
             for (int y = 0; y < pixelBuffer.Height; y++)
             {
