@@ -3,7 +3,6 @@
 
 using System;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using SixLabors.ImageSharp.PixelFormats;
 
 namespace SixLabors.ImageSharp.Processing.Processors.Normalization
@@ -15,8 +14,6 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
     internal abstract class HistogramEqualizationProcessor<TPixel> : ImageProcessor<TPixel>
         where TPixel : unmanaged, IPixel<TPixel>
     {
-        private readonly float luminanceLevelsFloat;
-
         /// <summary>
         /// Initializes a new instance of the <see cref="HistogramEqualizationProcessor{TPixel}"/> class.
         /// </summary>
@@ -40,7 +37,6 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
             Guard.MustBeGreaterThan(clipLimit, 1, nameof(clipLimit));
 
             this.LuminanceLevels = luminanceLevels;
-            this.luminanceLevelsFloat = luminanceLevels;
             this.ClipHistogramEnabled = clipHistogram;
             this.ClipLimit = clipLimit;
         }
@@ -69,13 +65,24 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
         /// <returns>The first none zero value of the cdf.</returns>
         public int CalculateCdf(ref int cdfBase, ref int histogramBase, int maxIdx)
         {
+            if (maxIdx < 0 || maxIdx >= this.LuminanceLevels)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxIdx));
+            }
+
             int histSum = 0;
             int cdfMin = 0;
             bool cdfMinFound = false;
 
             for (int i = 0; i <= maxIdx; i++)
             {
-                histSum += Unsafe.Add(ref histogramBase, i);
+                int count = Unsafe.Add(ref histogramBase, i);
+                if (count < 0 || count > int.MaxValue - histSum)
+                {
+                    throw new InvalidOperationException("Invalid histogram cumulative count.");
+                }
+
+                histSum += count;
                 if (!cdfMinFound && histSum != 0)
                 {
                     cdfMin = histSum;
@@ -98,37 +105,44 @@ namespace SixLabors.ImageSharp.Processing.Processors.Normalization
         /// <param name="clipLimit">Histogram clip limit. Histogram bins which exceed this limit, will be capped at this value.</param>
         public void ClipHistogram(Span<int> histogram, int clipLimit)
         {
-            int sumOverClip = 0;
-            ref int histogramBase = ref MemoryMarshal.GetReference(histogram);
+            if (histogram.Length != this.LuminanceLevels || clipLimit < 0)
+            {
+                throw new ArgumentException("Invalid histogram clipping parameters.");
+            }
+
+            long total = 0;
+            long sumOverClip = 0;
+            for (int i = 0; i < histogram.Length; i++)
+            {
+                int count = histogram[i];
+                if (count < 0 || (total += count) > int.MaxValue)
+                {
+                    throw new InvalidOperationException("Invalid histogram count.");
+                }
+            }
 
             for (int i = 0; i < histogram.Length; i++)
             {
-                ref int histogramLevel = ref Unsafe.Add(ref histogramBase, i);
-                if (histogramLevel > clipLimit)
+                if (histogram[i] > clipLimit)
                 {
-                    sumOverClip += histogramLevel - clipLimit;
-                    histogramLevel = clipLimit;
+                    sumOverClip += histogram[i] - clipLimit;
+                    histogram[i] = clipLimit;
                 }
             }
 
-            // Redistribute the clipped pixels over all bins of the histogram.
-            int addToEachBin = sumOverClip > 0 ? (int)MathF.Floor(sumOverClip / this.luminanceLevelsFloat) : 0;
-            if (addToEachBin > 0)
+            int addToEachBin = (int)(sumOverClip / histogram.Length);
+            int residual = (int)(sumOverClip % histogram.Length);
+            for (int i = 0; i < histogram.Length; i++)
             {
-                for (int i = 0; i < histogram.Length; i++)
-                {
-                    Unsafe.Add(ref histogramBase, i) += addToEachBin;
-                }
+                histogram[i] += addToEachBin;
             }
 
-            int residual = sumOverClip - (addToEachBin * this.LuminanceLevels);
-            if (residual != 0)
+            if (residual > 0)
             {
-                int residualStep = Math.Max(this.LuminanceLevels / residual, 1);
-                for (int i = 0; i < this.LuminanceLevels && residual > 0; i += residualStep, residual--)
+                int step = Math.Max(histogram.Length / residual, 1);
+                for (int i = 0; residual > 0; i += step, residual--)
                 {
-                    ref int histogramLevel = ref Unsafe.Add(ref histogramBase, i);
-                    histogramLevel++;
+                    histogram[i]++;
                 }
             }
         }
