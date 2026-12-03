@@ -54,6 +54,13 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         {
             int height = stripHeight;
 
+            if (this.width <= 0 || this.width > int.MaxValue / 2 || height <= 0 ||
+                (((long)this.width + 7) / 8) * height > buffer.Length ||
+                (((long)this.width + 7) / 8) * height > int.MaxValue / 8)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid CCITT T6 output dimensions");
+            }
+
             using System.Buffers.IMemoryOwner<byte> scanLineBuffer = this.Allocator.Allocate<byte>(this.width * 2);
             Span<byte> scanLine = scanLineBuffer.GetSpan().Slice(0, this.width);
             Span<byte> referenceScanLineSpan = scanLineBuffer.GetSpan().Slice(this.width, this.width);
@@ -141,7 +148,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.Pass:
                         int b2 = referenceScanline.FindB2(b1);
-                        scanline.Slice(unpacked, b2 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, b2, fillByte);
                         unpacked = b2;
                         a0 = b2;
                         break;
@@ -149,7 +156,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                         // Decode M(a0a1)
                         bitReader.ReadNextRun();
                         int runLength = (int)bitReader.RunLength;
-                        if (runLength > (uint)(scanline.Length - unpacked))
+                        if (bitReader.RunLength > (uint)(scanline.Length - unpacked))
                         {
                             TiffThrowHelper.ThrowImageFormatException("ccitt compression parsing error");
                         }
@@ -161,7 +168,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                         // Decode M(a1a2)
                         bitReader.ReadNextRun();
                         runLength = (int)bitReader.RunLength;
-                        if (runLength > (uint)(scanline.Length - unpacked))
+                        if (bitReader.RunLength > (uint)(scanline.Length - unpacked))
                         {
                             TiffThrowHelper.ThrowImageFormatException("ccitt compression parsing error");
                         }
@@ -176,7 +183,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.Vertical0:
                         a1 = b1;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -185,7 +192,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.VerticalR1:
                         a1 = b1 + 1;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -194,7 +201,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.VerticalR2:
                         a1 = b1 + 2;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -203,7 +210,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.VerticalR3:
                         a1 = b1 + 3;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -212,7 +219,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.VerticalL1:
                         a1 = b1 - 1;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -221,7 +228,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.VerticalL2:
                         a1 = b1 - 2;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -230,7 +237,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
 
                     case CcittTwoDimensionalCodeType.VerticalL3:
                         a1 = b1 - 3;
-                        scanline.Slice(unpacked, a1 - unpacked).Fill(fillByte);
+                        FillRun(scanline, unpacked, a1, fillByte);
                         unpacked = a1;
                         a0 = a1;
                         fillByte = (byte)~fillByte;
@@ -252,6 +259,16 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                     TiffThrowHelper.ThrowImageFormatException("ccitt compression parsing error, unpacked data > width");
                 }
             }
+        }
+
+        private static void FillRun(Span<byte> scanline, int start, int end, byte value)
+        {
+            if (start < 0 || end < start || end > scanline.Length)
+            {
+                TiffThrowHelper.ThrowImageFormatException("Invalid CCITT T6 scanline run");
+            }
+
+            scanline.Slice(start, end - start).Fill(value);
         }
 
         /// <inheritdoc/>
