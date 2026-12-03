@@ -174,13 +174,17 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
         /// <param name="offset">The IFD offset.</param>
         protected void ReadValues(List<IExifValue> values, uint offset)
         {
-            if (offset > this.data.Length)
+            if (offset > this.data.Length || this.data.Length - offset < 2)
             {
                 return;
             }
 
             this.Seek(offset);
             int count = this.ReadUInt16();
+            if (count > (this.data.Length - this.data.Position) / 12)
+            {
+                throw new InvalidImageContentException("Invalid EXIF directory entry count.");
+            }
 
             Span<byte> offsetBuffer = stackalloc byte[4];
             for (int i = 0; i < count; i++)
@@ -209,10 +213,18 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Exif
 
         protected void ReadValues64(List<IExifValue> values, ulong offset)
         {
-            DebugGuard.MustBeLessThanOrEqualTo(offset, (ulong)this.data.Length, "By spec UInt64.MaxValue is supported, but .NET Stream.Length can Int64.MaxValue.");
+            ulong length = (ulong)this.data.Length;
+            if (offset > length || length - offset < 8)
+            {
+                throw new InvalidImageContentException("Invalid BigTIFF directory offset.");
+            }
 
             this.Seek(offset);
             ulong count = this.ReadUInt64();
+            if (count > (ulong)(this.data.Length - this.data.Position) / 20)
+            {
+                throw new InvalidImageContentException("Invalid BigTIFF directory entry count.");
+            }
 
             Span<byte> offsetBuffer = stackalloc byte[8];
             for (ulong i = 0; i < count; i++)
