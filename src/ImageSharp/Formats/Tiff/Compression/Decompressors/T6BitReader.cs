@@ -16,6 +16,8 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
     {
         private readonly int maxCodeLength = 12;
 
+        private bool endOfBlock;
+
         private static readonly CcittTwoDimensionalCode None = new CcittTwoDimensionalCode(CcittTwoDimensionalCodeType.None, 0);
 
         private static readonly Dictionary<uint, CcittTwoDimensionalCode> Len1Codes = new Dictionary<uint, CcittTwoDimensionalCode>()
@@ -62,7 +64,8 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         }
 
         /// <inheritdoc/>
-        public override bool HasMoreData => this.Position < (ulong)this.DataLength - 1 || ((uint)(this.BitsRead - 1) < (7 - 1));
+        public override bool HasMoreData => !this.endOfBlock && this.Position < (ulong)this.DataLength &&
+            (this.Position + 1 < (ulong)this.DataLength || this.BitsRead < 8);
 
         /// <summary>
         /// Gets or sets the two dimensional code.
@@ -72,6 +75,11 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
         public bool ReadNextCodeWord()
         {
             this.Code = None;
+            if (this.endOfBlock)
+            {
+                return true;
+            }
+
             this.Reset();
             uint value = this.ReadValue(1);
 
@@ -121,7 +129,7 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                         break;
 
                     case 7:
-                        if (Len7Codes.ContainsKey(value))
+                        if (value != 0 && Len7Codes.ContainsKey(value))
                         {
                             this.Code = Len7Codes[value];
                             return false;
@@ -133,13 +141,16 @@ namespace SixLabors.ImageSharp.Formats.Tiff.Compression.Decompressors
                 uint currBit = this.ReadValue(1);
                 value = (value << 1) | currBit;
             }
-            while (!this.IsEndOfScanLine);
+            while (this.CurValueBitsRead < this.maxCodeLength);
 
-            if (this.IsEndOfScanLine)
+            // EOFB consists of two consecutive 12-bit EOL markers.
+            if (value == 1 && this.ReadValue(12) == 1)
             {
+                this.endOfBlock = true;
                 return true;
             }
 
+            TiffThrowHelper.ThrowImageFormatException("Invalid CCITT T6 code word or end-of-block marker");
             return false;
         }
 
