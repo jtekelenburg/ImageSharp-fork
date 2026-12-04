@@ -956,7 +956,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         private int ResolveRelativeOffset(int start, uint offset, int minimumLength)
         {
             long position = (long)start + offset;
-            if (start < 0 || position > this.data.Length - minimumLength)
+            if (position < 0 || position > this.data.Length - minimumLength)
             {
                 throw new InvalidIccProfileException("Invalid ICC relative offset.");
             }
