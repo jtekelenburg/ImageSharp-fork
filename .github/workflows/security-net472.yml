@@ -1,4 +1,4 @@
-name: Security backport net472
+name: Security backport
 
 on:
   push:
@@ -11,7 +11,11 @@ permissions:
   contents: read
 
 jobs:
-  net472:
+  framework:
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [net472, net48]
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -23,12 +27,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '6.0.x'
-      - name: Build native net472 library
-        run: dotnet build src/ImageSharp/ImageSharp.csproj -c Release -p:TargetFrameworks=net472
-      - name: Run net472 tests
-        run: dotnet test tests/ImageSharp.Tests/ImageSharp.Tests.csproj -c Release -p:TargetFrameworks=net472 --logger trx --results-directory TestResults
+      - name: Build native ${{ matrix.framework }} library
+        run: dotnet build src/ImageSharp/ImageSharp.csproj -c Release -p:TargetFrameworks=${{ matrix.framework }}
+      - name: Run ${{ matrix.framework }} tests
+        run: dotnet test tests/ImageSharp.Tests/ImageSharp.Tests.csproj -c Release -p:TargetFrameworks=${{ matrix.framework }} --logger trx --results-directory TestResults
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: net472-test-results
+          name: ${{ matrix.framework }}-test-results
           path: TestResults

@@ -65,10 +65,21 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 xyzValues[i] = this.ReadXyzNumber();
             }
 
+            ulong totalMeasurements = 0;
+            foreach (uint count in measurement)
+            {
+                totalMeasurements += count;
+            }
+
+            if (totalMeasurements > uint.MaxValue)
+            {
+                throw new InvalidIccProfileException("ICC response curve contains too many measurements.");
+            }
+
+            this.ValidateEntryCount((uint)totalMeasurements, 6);
             var response = new IccResponseNumber[channelCount][];
             for (int i = 0; i < channelCount; i++)
             {
-                this.ValidateEntryCount(measurement[i], 6);
                 response[i] = new IccResponseNumber[measurement[i]];
                 for (uint j = 0; j < measurement[i]; j++)
                 {
