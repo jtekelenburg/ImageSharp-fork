@@ -63,6 +63,25 @@ namespace SixLabors.ImageSharp.Tests.Metadata.Profiles.ICC.DataReader
         }
 
         [Fact]
+        public void NestedTagParsingConsumesParentBudget()
+        {
+            var data = new byte[4096];
+            var reader = new IccDataReader(data);
+            var tag = new IccTagTableEntry((IccProfileTag)0, 0, (uint)data.Length);
+
+            // Unknown tags retain their raw payload, charging the nested reader.
+            reader.ReadIsolatedTagDataEntry(tag);
+            for (int i = 0; i < 252; i++)
+            {
+                reader.SetIndex(0);
+                reader.ReadBytes(data.Length);
+            }
+
+            reader.SetIndex(0);
+            Assert.Throws<InvalidIccProfileException>(() => reader.ReadBytes(data.Length));
+        }
+
+        [Fact]
         public void NestedTagCopiesConsumeParentBudget()
         {
             var data = new byte[4096];
