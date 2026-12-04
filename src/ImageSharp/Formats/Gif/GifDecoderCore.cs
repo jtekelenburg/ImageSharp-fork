@@ -130,6 +130,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                 int nextFlag = stream.ReadByte();
                 while (nextFlag != GifConstants.Terminator)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (nextFlag == GifConstants.ImageLabel)
                     {
                         if (previousFrame != null && ++frameCount == this.maxFrames)
@@ -173,6 +174,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     }
                 }
             }
+            catch
+            {
+                image?.Dispose();
+                throw;
+            }
             finally
             {
                 this.globalColorTable?.Dispose();
@@ -201,6 +207,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                 int nextFlag = stream.ReadByte();
                 while (nextFlag != GifConstants.Terminator)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (nextFlag == GifConstants.ImageLabel)
                     {
                         if (previousFrame != null && ++frameCount == this.maxFrames)
@@ -447,7 +454,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
                 // Read and store the local color table. We allocate the maximum possible size and slice to match.
                 int length = this.currentLocalColorTableSize = this.imageDescriptor.LocalColorTableSize * 3;
                 this.currentLocalColorTable ??= this.configuration.MemoryAllocator.Allocate<byte>(768, AllocationOptions.Clean);
-                stream.Read(this.currentLocalColorTable.GetSpan().Slice(0, length));
+                if (stream.Read(this.currentLocalColorTable.GetSpan().Slice(0, length)) != length)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF local color table");
+                }
             }
 
             Span<byte> rawColorTable = default;
@@ -658,7 +668,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
                 // Read and store the local color table. We allocate the maximum possible size and slice to match.
                 int length = this.currentLocalColorTableSize = this.imageDescriptor.LocalColorTableSize * 3;
                 this.currentLocalColorTable ??= this.configuration.MemoryAllocator.Allocate<byte>(768, AllocationOptions.Clean);
-                stream.Read(this.currentLocalColorTable.GetSpan().Slice(0, length));
+                if (stream.Read(this.currentLocalColorTable.GetSpan().Slice(0, length)) != length)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF local color table");
+                }
             }
 
             // Skip the frame indices. Pixels length + mincode size.
@@ -667,7 +680,13 @@ namespace SixLabors.ImageSharp.Formats.Gif
             if (LzwDecoder.IsValidMinCodeSize(minCodeSize))
             {
                 using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize);
-                lzwDecoder.SkipIndices(this.imageDescriptor.Width * this.imageDescriptor.Height);
+                long pixelCount = (long)this.imageDescriptor.Width * this.imageDescriptor.Height;
+                if (pixelCount > int.MaxValue)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("GIF frame pixel count exceeds supported range");
+                }
+
+                lzwDecoder.SkipIndices((int)pixelCount);
             }
 
             ImageFrameMetadata currentFrame = new();
@@ -780,7 +799,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                     // Read the global color table data from the stream and preserve it in the gif metadata
                     Span<byte> globalColorTableSpan = this.globalColorTable.GetSpan();
-                    stream.Read(globalColorTableSpan);
+                    if (stream.Read(globalColorTableSpan) != globalColorTableLength)
+                    {
+                        GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF global color table");
+                    }
 
                     //Color[] colorTable = new Color[this.logicalScreenDescriptor.GlobalColorTableSize];
                     //ReadOnlySpan<Rgb24> rgbTable = MemoryMarshal.Cast<byte, Rgb24>(globalColorTableSpan);
