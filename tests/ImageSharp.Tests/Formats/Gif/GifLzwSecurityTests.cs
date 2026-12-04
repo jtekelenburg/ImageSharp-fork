@@ -10,6 +10,21 @@ namespace SixLabors.ImageSharp.Tests.Formats.Gif
 {
     public class GifLzwSecurityTests
     {
+        [Theory]
+        [InlineData(-1, false)]
+        [InlineData(0, false)]
+        [InlineData(1, false)]
+        [InlineData(2, true)]
+        [InlineData(8, true)]
+        [InlineData(11, true)]
+        [InlineData(12, false)]
+        [InlineData(13, false)]
+        [InlineData(255, false)]
+        public void MinimumCodeSizeIsBounded(int size, bool expected)
+        {
+            Assert.Equal(expected, LzwDecoder.IsValidMinCodeSize(size));
+        }
+
         [Fact]
         public void TruncatedBlockIsRejected()
         {
