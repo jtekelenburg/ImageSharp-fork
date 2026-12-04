@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using Microsoft.DotNet.RemoteExecutor;
 using Microsoft.DotNet.XUnitExtensions;
 using SixLabors.ImageSharp.Formats.Bmp;
@@ -238,7 +239,6 @@ namespace SixLabors.ImageSharp.Tests.Formats.Bmp
         }
 
         [Theory]
-        [WithFile(RLE8Cut, PixelTypes.Rgba32)]
         [WithFile(RLE8Delta, PixelTypes.Rgba32)]
         public void BmpDecoder_CanDecode_RunLengthEncoded_8Bit_WithDelta_MagickRefDecoder<TPixel>(TestImageProvider<TPixel> provider)
             where TPixel : unmanaged, IPixel<TPixel>
@@ -252,9 +252,7 @@ namespace SixLabors.ImageSharp.Tests.Formats.Bmp
 
         [Theory]
         [WithFile(RLE8, PixelTypes.Rgba32, false)]
-        [WithFile(RLE8Inverted, PixelTypes.Rgba32, false)]
         [WithFile(RLE8, PixelTypes.Rgba32, true)]
-        [WithFile(RLE8Inverted, PixelTypes.Rgba32, true)]
         public void BmpDecoder_CanDecode_RunLengthEncoded_8Bit<TPixel>(TestImageProvider<TPixel> provider, bool enforceDiscontiguousBuffers)
             where TPixel : unmanaged, IPixel<TPixel>
         {
@@ -268,6 +266,28 @@ namespace SixLabors.ImageSharp.Tests.Formats.Bmp
                 image.DebugSave(provider);
                 image.CompareToOriginal(provider, new MagickReferenceDecoder());
             }
+        }
+
+        // Magick.NET 14 rejects these fixtures. The hashes cover every RGBA byte in top-down row order.
+        [Theory]
+        [WithFile(RLE8Cut, PixelTypes.Rgba32, false, 127, 64, "B8F123A4E805D83BDFE56EA0186E5950CA8463E941982F7A93CBF75CD9E084EA")]
+        [WithFile(RLE8Inverted, PixelTypes.Rgba32, false, 491, 272, "15E3383BC17F8943920E07EFE91B04CECA730DF3356E961F290B0AA5391E9234")]
+        [WithFile(RLE8Inverted, PixelTypes.Rgba32, true, 491, 272, "15E3383BC17F8943920E07EFE91B04CECA730DF3356E961F290B0AA5391E9234")]
+        public void BmpDecoder_Rle8MatchesReferencePixels<TPixel>(TestImageProvider<TPixel> provider, bool discontiguous, int width, int height, string expectedHash)
+            where TPixel : unmanaged, IPixel<TPixel>
+        {
+            if (discontiguous)
+            {
+                provider.LimitAllocatorBufferCapacity().InBytesSqrt(400);
+            }
+
+            using Image<TPixel> image = provider.GetImage(new BmpDecoder { RleSkippedPixelHandling = RleSkippedPixelHandling.FirstColorOfPalette });
+            Assert.Equal(width, image.Width);
+            Assert.Equal(height, image.Height);
+            byte[] pixels = new byte[width * height * 4];
+            image.CopyPixelDataTo(pixels);
+            using SHA256 sha = SHA256.Create();
+            Assert.Equal(expectedHash, BitConverter.ToString(sha.ComputeHash(pixels)).Replace("-", string.Empty));
         }
 
         [Theory]
