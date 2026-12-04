@@ -80,6 +80,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
         /// <param name="memoryAllocator">The <see cref="MemoryAllocator"/> to use for buffer allocations.</param>
         /// <param name="stream">The stream to read from.</param>
         /// <param name="minCodeSize">The minimum code size.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
         public LzwDecoder(MemoryAllocator memoryAllocator, BufferedReadStream stream, int minCodeSize, CancellationToken cancellationToken = default)
         {
@@ -135,7 +136,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             // It is possible to specify a larger LZW minimum code size than the palette length in bits
             // which may leave a gap in the codes where no colors are assigned.
             // http://www.matthewflickinger.com/lab/whatsinagif/lzw_image_data.asp#lzw_compression
-            if (minCodeSize < 2 || minCodeSize > MaximumLzwBits || 1 << minCodeSize > MaxStackSize)
+            if (minCodeSize < 2 || minCodeSize >= MaximumLzwBits || 1 << minCodeSize > MaxStackSize)
             {
                 // Don't attempt to decode the frame indices.
                 // Theoretically we could determine a min code size from the length of the provided
