@@ -63,6 +63,33 @@ namespace SixLabors.ImageSharp.Tests.Metadata.Profiles.ICC.DataReader
         }
 
         [Fact]
+        public void NestedTagCopiesConsumeParentBudget()
+        {
+            var data = new byte[4096];
+            var reader = new IccDataReader(data);
+            for (int i = 0; i < 254; i++)
+            {
+                reader.SetIndex(0);
+                reader.ReadBytes(data.Length);
+            }
+
+            var tag = new IccTagTableEntry((IccProfileTag)0, 0, (uint)data.Length);
+            Assert.Throws<InvalidIccProfileException>(() => reader.ReadIsolatedTagDataEntry(tag));
+        }
+
+        [Theory]
+        [InlineData(9U, 8U)]
+        [InlineData(0U, 7U)]
+        [InlineData(0U, 17U)]
+        [InlineData(uint.MaxValue, 8U)]
+        public void IsolatedTagRejectsInvalidRange(uint offset, uint size)
+        {
+            var reader = new IccDataReader(new byte[16]);
+            var tag = new IccTagTableEntry((IccProfileTag)0, offset, size);
+            Assert.Throws<InvalidIccProfileException>(() => reader.ReadIsolatedTagDataEntry(tag));
+        }
+
+        [Fact]
         public void ReadLut16RejectsOversizedCount()
         {
             var reader = new IccDataReader(new byte[8]);
