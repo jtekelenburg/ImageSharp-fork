@@ -68,7 +68,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             var response = new IccResponseNumber[channelCount][];
             for (int i = 0; i < channelCount; i++)
             {
-                this.ValidateEntryCount(measurement[i], 8);
+                this.ValidateEntryCount(measurement[i], 6);
                 response[i] = new IccResponseNumber[measurement[i]];
                 for (uint j = 0; j < measurement[i]; j++)
                 {
