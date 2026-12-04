@@ -39,6 +39,27 @@ namespace SixLabors.ImageSharp.Tests.Formats.Gif
             Assert.Empty(extension.Data);
         }
 
+        [Fact]
+        public void ValidTrailerLeavesFollowingImageMarkerUnread()
+        {
+            byte[] data = CreateExtension();
+            System.Array.Resize(ref data, data.Length + 1);
+            data[data.Length - 1] = 0x2C;
+            using var stream = new MemoryStream(data);
+            var extension = GifXmpApplicationExtension.Read(stream, Configuration.Default.MemoryAllocator);
+            Assert.Equal(new byte[] { 65, 66 }, extension.Data);
+            Assert.Equal(0x2C, stream.ReadByte());
+        }
+
+        [Fact]
+        public void MissingTerminatorIsRejected()
+        {
+            byte[] data = CreateExtension();
+            using var stream = new MemoryStream(data, 0, data.Length - 1);
+            var extension = GifXmpApplicationExtension.Read(stream, Configuration.Default.MemoryAllocator);
+            Assert.Empty(extension.Data);
+        }
+
         private static byte[] CreateExtension()
         {
             byte[] data = new byte[259];
