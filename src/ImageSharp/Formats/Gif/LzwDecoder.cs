@@ -70,7 +70,6 @@ namespace SixLabors.ImageSharp.Formats.Gif
         private int data;
         private int first;
         private bool ended;
-        private bool sawEndCode;
         private readonly CancellationToken cancellationToken;
 
         /// <summary>
@@ -193,13 +192,6 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         // Load bytes until there are enough bits for a code.
                         if (count == 0)
                         {
-                            // Never consume another sub-block after an explicit end code.
-                            if (this.sawEndCode)
-                            {
-                                this.ended = true;
-                                break;
-                            }
-
                             // Read a new data block.
                             this.cancellationToken.ThrowIfCancellationRequested();
                             count = ReadBlock(stream, buffer);
@@ -227,14 +219,9 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     // Interpret the code
                     if (code == endCode)
                     {
-                        this.sawEndCode = true;
-                        // Preserve legacy recovery within an already buffered sub-block.
-                        // Never read another sub-block after an explicit end code.
-                        if (bits < codeSize && count == 0)
-                        {
-                            this.ended = true;
-                        }
-
+                        // An explicit end code terminates the LZW stream, including
+                        // any padding bits remaining in the current sub-block.
+                        this.ended = true;
                         break;
                     }
 
@@ -377,13 +364,6 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         // Load bytes until there are enough bits for a code.
                         if (count == 0)
                         {
-                            // Never consume another sub-block after an explicit end code.
-                            if (this.sawEndCode)
-                            {
-                                this.ended = true;
-                                break;
-                            }
-
                             // Read a new data block.
                             this.cancellationToken.ThrowIfCancellationRequested();
                             count = ReadBlock(stream, buffer);
@@ -411,14 +391,9 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     // Interpret the code
                     if (code == endCode)
                     {
-                        this.sawEndCode = true;
-                        // Preserve legacy recovery within an already buffered sub-block.
-                        // Never read another sub-block after an explicit end code.
-                        if (bits < codeSize && count == 0)
-                        {
-                            this.ended = true;
-                        }
-
+                        // An explicit end code terminates the LZW stream, including
+                        // any padding bits remaining in the current sub-block.
+                        this.ended = true;
                         break;
                     }
 
