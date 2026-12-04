@@ -85,10 +85,22 @@ namespace SixLabors.ImageSharp.Formats.Gif
             this.stream = stream ?? throw new ArgumentNullException(nameof(stream));
             Guard.IsTrue(IsValidMinCodeSize(minCodeSize), nameof(minCodeSize), "Invalid minimum code size.");
 
-            this.prefixOwner = memoryAllocator.Allocate<int>(MaxStackSize, AllocationOptions.Clean);
-            this.suffixOwner = memoryAllocator.Allocate<int>(MaxStackSize, AllocationOptions.Clean);
-            this.pixelStackOwner = memoryAllocator.Allocate<int>(MaxStackSize + 1, AllocationOptions.Clean);
-            this.bufferOwner = memoryAllocator.Allocate<byte>(byte.MaxValue, AllocationOptions.None);
+            try
+            {
+                this.prefixOwner = memoryAllocator.Allocate<int>(MaxStackSize, AllocationOptions.Clean);
+                this.suffixOwner = memoryAllocator.Allocate<int>(MaxStackSize, AllocationOptions.Clean);
+                this.pixelStackOwner = memoryAllocator.Allocate<int>(MaxStackSize + 1, AllocationOptions.Clean);
+                this.bufferOwner = memoryAllocator.Allocate<byte>(byte.MaxValue, AllocationOptions.None);
+            }
+            catch
+            {
+                this.prefixOwner?.Dispose();
+                this.suffixOwner?.Dispose();
+                this.pixelStackOwner?.Dispose();
+                this.bufferOwner?.Dispose();
+                throw;
+            }
+
             this.minCodeSize = minCodeSize;
             this.cancellationToken = cancellationToken;
 
