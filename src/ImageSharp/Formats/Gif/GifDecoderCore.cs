@@ -332,6 +332,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
         private void ReadApplicationExtension(BufferedReadStream stream)
         {
             int appLength = stream.ReadByte();
+            if (appLength <= 0)
+            {
+                return;
+            }
 
             // If the length is 11 then it's a valid extension and most likely
             // a NETSCAPE, XMP or ANIMEXTS extension. We want the loop count from this.
@@ -361,6 +365,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
                 }
 
                 int subBlockSize = stream.ReadByte();
+                if (subBlockSize <= 0)
+                {
+                    return;
+                }
 
                 // TODO: There's also a NETSCAPE buffer extension.
                 // http://www.vurdalakov.net/misc/gif/netscape-buffering-application-extension
@@ -371,7 +379,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF looping extension");
                     }
                     this.gifMetadata!.RepeatCount = GifNetscapeLoopingApplicationExtension.Parse(this.buffer.AsSpan(1)).RepeatCount;
-                    stream.Skip(1); // Skip the terminator.
+                    SkipBlock(stream); // Consume remaining subblocks and terminator.
                     return;
                 }
 
