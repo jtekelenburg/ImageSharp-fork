@@ -57,6 +57,35 @@ namespace SixLabors.ImageSharp.Tests.Formats.Gif
             Assert.Equal(0x2C, stream.ReadByte());
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void EndCodeIgnoresBufferedTrailingCodes(bool skip)
+        {
+            // Three-bit codes: literal 1, end 5, trailing literal 3.
+            using var input = new MemoryStream(new byte[] { 2, 0xE9, 0, 0, 0x2C });
+            using var stream = new BufferedReadStream(Configuration.Default, input);
+            using var decoder = new LzwDecoder(Configuration.Default.MemoryAllocator, stream, 2);
+            if (skip)
+            {
+                decoder.SkipIndices(2);
+            }
+            else
+            {
+                byte[] first = new byte[2];
+                decoder.DecodePixelRow(first);
+                Assert.Equal(new byte[] { 1, 0 }, first);
+            }
+
+            long position = stream.Position;
+            byte[] next = { 255, 255 };
+            decoder.DecodePixelRow(next);
+            Assert.Equal(new byte[2], next);
+            Assert.Equal(position, stream.Position);
+            Assert.Equal(0, stream.ReadByte());
+            Assert.Equal(0x2C, stream.ReadByte());
+        }
+
         [Fact]
         public void EmptyBlockPreservesTerminator()
         {
