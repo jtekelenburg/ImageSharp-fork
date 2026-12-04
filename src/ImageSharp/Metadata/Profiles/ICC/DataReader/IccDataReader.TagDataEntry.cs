@@ -25,9 +25,10 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 throw new InvalidIccProfileException("Invalid ICC tag range.");
             }
 
+            this.ChargeBudget(info.DataSize);
             var payload = new byte[(int)info.DataSize];
             Buffer.BlockCopy(this.data, (int)info.Offset, payload, 0, payload.Length);
-            var isolated = new IccDataReader(payload);
+            var isolated = new IccDataReader(payload, this.budget);
             return isolated.ReadTagDataEntry(new IccTagTableEntry(info.Signature, 0, info.DataSize));
         }
 
@@ -503,6 +504,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                     throw new InvalidIccProfileException("Invalid ICC Unicode string length.");
                 }
 
+                this.ChargeBudget((long)length[i] + 32);
                 text[i] = new IccLocalizedString(culture[i], this.ReadUnicodeString((int)length[i]));
             }
 
@@ -569,6 +571,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                     throw new InvalidIccProfileException("Invalid ICC process element range.");
                 }
 
+                this.ChargeBudget(size);
                 byte[] payload = new byte[(int)size];
                 Buffer.BlockCopy(this.data, position, payload, 0, payload.Length);
                 elements[i] = new IccDataReader(payload).ReadMultiProcessElement();
@@ -946,6 +949,8 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             {
                 throw new InvalidIccProfileException("ICC entry count exceeds available data.");
             }
+
+            this.ChargeBudget((long)count * Math.Max(32, minimumBytesPerEntry));
         }
 
         private int ResolveRelativeOffset(int start, uint offset, int minimumLength)
