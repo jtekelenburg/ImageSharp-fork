@@ -218,7 +218,13 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     // Interpret the code
                     if (code == endCode)
                     {
-                        this.ended = true;
+                        // Preserve legacy recovery within an already buffered sub-block.
+                        // Never read another sub-block after an explicit end code.
+                        if (bits < codeSize && count == 0)
+                        {
+                            this.ended = true;
+                        }
+
                         break;
                     }
 
@@ -388,7 +394,13 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     // Interpret the code
                     if (code == endCode)
                     {
-                        this.ended = true;
+                        // Preserve legacy recovery within an already buffered sub-block.
+                        // Never read another sub-block after an explicit end code.
+                        if (bits < codeSize && count == 0)
+                        {
+                            this.ended = true;
+                        }
+
                         break;
                     }
 
