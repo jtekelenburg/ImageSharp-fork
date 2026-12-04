@@ -20,6 +20,8 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// </summary>
         private int currentIndex;
 
+        private readonly ParseBudget budget;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="IccDataReader"/> class.
         /// </summary>
@@ -27,6 +29,30 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         public IccDataReader(byte[] data)
         {
             this.data = data ?? throw new ArgumentNullException(nameof(data));
+            this.budget = new ParseBudget(Math.Min(256L * 1024 * 1024, Math.Max(1024L * 1024, (long)data.Length * 32)));
+        }
+
+        private IccDataReader(byte[] data, ParseBudget budget)
+        {
+            this.data = data;
+            this.budget = budget;
+        }
+
+        private void ChargeBudget(long bytes)
+        {
+            if (bytes < 0 || bytes > this.budget.Remaining)
+            {
+                throw new InvalidIccProfileException("ICC parsing budget exceeded.");
+            }
+
+            this.budget.Remaining -= bytes;
+        }
+
+        private sealed class ParseBudget
+        {
+            public ParseBudget(long remaining) => this.Remaining = remaining;
+
+            public long Remaining { get; set; }
         }
 
         /// <summary>
