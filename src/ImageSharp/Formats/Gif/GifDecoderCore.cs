@@ -592,7 +592,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             {
                 using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize, cancellationToken);
 
-                for (int y = descriptorTop; y < descriptorBottom; y++)
+                for (int y = descriptorTop; y < descriptorBottom && y < imageHeight; y++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     // Check if this image is interlaced.
