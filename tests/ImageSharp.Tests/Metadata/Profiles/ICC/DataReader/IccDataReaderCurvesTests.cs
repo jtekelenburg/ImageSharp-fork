@@ -31,6 +31,18 @@ namespace SixLabors.ImageSharp.Tests.Metadata.Profiles.ICC.DataReader
             Assert.Equal(expected, output);
         }
 
+        [Fact]
+        public void ReadResponseCurveRejectsTruncationBeforeReadingFirstMeasurement()
+        {
+            byte[] complete = IccTestDataCurves.Response_Grad;
+            byte[] truncated = new byte[complete.Length - 1];
+            System.Array.Copy(complete, truncated, truncated.Length);
+            IccDataReader reader = CreateReader(truncated);
+
+            Assert.Throws<InvalidIccProfileException>(() => reader.ReadResponseCurve(3));
+            Assert.Equal(IccTestDataNonPrimitives.ResponseNumber_1, reader.ReadBytes(6));
+        }
+
         [Theory]
         [MemberData(nameof(IccTestDataCurves.ParametricCurveTestData), MemberType = typeof(IccTestDataCurves))]
         internal void ReadParametricCurve(byte[] data, IccParametricCurve expected)
