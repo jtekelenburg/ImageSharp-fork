@@ -216,9 +216,15 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     bits -= codeSize;
 
                     // Interpret the code
-                    if (code > availableCode || code == endCode)
+                    if (code == endCode)
                     {
                         this.ended = true;
+                        break;
+                    }
+
+                    if (code > availableCode)
+                    {
+                        // Preserve bounded row-level recovery for malformed codes.
                         break;
                     }
 
@@ -380,9 +386,15 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     bits -= codeSize;
 
                     // Interpret the code
-                    if (code > availableCode || code == endCode)
+                    if (code == endCode)
                     {
                         this.ended = true;
+                        break;
+                    }
+
+                    if (code > availableCode)
+                    {
+                        // Preserve bounded row-level recovery for malformed codes.
                         break;
                     }
 
