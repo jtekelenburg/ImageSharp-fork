@@ -1,0 +1,51 @@
+name: GIF regression isolation
+on:
+  push:
+    branches: ['security/net48']
+    paths: ['.github/workflows/gif-regression-isolation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolate:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, initial-code, dictionary-chain, short-block]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: cc4f9d4344343dd85c3cb08ed16da4ede20bc47f
+          submodules: recursive
+          fetch-depth: 0
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+      - name: Apply isolated historical change
+        shell: pwsh
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          $path = 'src/ImageSharp/Formats/Gif/LzwDecoder.cs'
+          $old = [IO.File]::ReadAllText((Resolve-Path $path))
+          $new = (git show "e7e11fc541598293f67142ebed5a93bf181014ae:$path") -join "`n"
+          $old = $old.Replace("`r`n", "`n")
+          $pattern = switch ($env:VARIANT) {
+            'initial-code' { '(?ms)^                    if \(oldCode == NullCode\).*?^                    }' }
+            'dictionary-chain' { '(?ms)^                    while \(code >?=? clearCode[^\n]*\).*?^                    }' }
+            'short-block' { '(?ms)^            int count = stream.Read\(buffer, 0, bufferSize\);.*?^        }' }
+          }
+          if ($env:VARIANT -ne 'baseline') {
+            $before = [regex]::Matches($old, $pattern)
+            $after = [regex]::Matches($new, $pattern)
+            if ($before.Count -eq 0 -or $before.Count -ne $after.Count) { throw 'Isolation pattern mismatch' }
+            for ($i = $before.Count - 1; $i -ge 0; $i--) {
+              $old = $old.Remove($before[$i].Index, $before[$i].Length).Insert($before[$i].Index, $after[$i].Value)
+            }
+            [IO.File]::WriteAllText((Resolve-Path $path), $old)
+          }
+          git diff -- $path
+      - name: Run affected tests
+        run: dotnet test tests/ImageSharp.Tests/ImageSharp.Tests.csproj -c Release -p:TargetFrameworks=net472 --filter "FullyQualifiedName~Issue2859|FullyQualifiedName~Issue2758" --logger "console;verbosity=normal"
