@@ -91,6 +91,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     return bytes.ToArray();
                 }
 
+                if (bytes.Length >= (16L * 1024 * 1024) + 256)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("GIF XMP metadata budget exceeded");
+                }
+
                 bytes.WriteByte((byte)b);
             }
         }
