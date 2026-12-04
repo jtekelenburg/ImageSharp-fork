@@ -5,6 +5,7 @@ using System;
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
 using SixLabors.ImageSharp.IO;
 using SixLabors.ImageSharp.Memory;
 
@@ -68,6 +69,8 @@ namespace SixLabors.ImageSharp.Formats.Gif
         private int bufferIndex;
         private int data;
         private int first;
+        private bool ended;
+        private readonly CancellationToken cancellationToken;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LzwDecoder"/> class
@@ -77,7 +80,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
         /// <param name="stream">The stream to read from.</param>
         /// <param name="minCodeSize">The minimum code size.</param>
         /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
-        public LzwDecoder(MemoryAllocator memoryAllocator, BufferedReadStream stream, int minCodeSize)
+        public LzwDecoder(MemoryAllocator memoryAllocator, BufferedReadStream stream, int minCodeSize, CancellationToken cancellationToken = default)
         {
             this.stream = stream ?? throw new ArgumentNullException(nameof(stream));
             Guard.IsTrue(IsValidMinCodeSize(minCodeSize), nameof(minCodeSize), "Invalid minimum code size.");
@@ -87,6 +90,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             this.pixelStackOwner = memoryAllocator.Allocate<int>(MaxStackSize + 1, AllocationOptions.Clean);
             this.bufferOwner = memoryAllocator.Allocate<byte>(byte.MaxValue, AllocationOptions.None);
             this.minCodeSize = minCodeSize;
+            this.cancellationToken = cancellationToken;
 
             // Calculate the clear code. The value of the clear code is 2 ^ minCodeSize
             this.clearCode = 1 << minCodeSize;
@@ -136,6 +140,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
         public void DecodePixelRow(Span<byte> indices)
         {
             indices.Clear();
+            if (this.ended)
+            {
+                return;
+            }
 
             // Get span values from the owners.
             Span<int> prefix = this.prefixOwner.GetSpan();
@@ -172,9 +180,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         if (count == 0)
                         {
                             // Read a new data block.
+                            this.cancellationToken.ThrowIfCancellationRequested();
                             count = ReadBlock(stream, buffer);
                             if (count == 0)
                             {
+                                this.ended = true;
                                 break;
                             }
 
@@ -196,6 +206,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     // Interpret the code
                     if (code > availableCode || code == endCode)
                     {
+                        this.ended = true;
                         break;
                     }
 
@@ -294,6 +305,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
         /// <param name="length">The resulting index table length.</param>
         public void SkipIndices(int length)
         {
+            if (this.ended)
+            {
+                return;
+            }
             // Get span values from the owners.
             Span<int> prefix = this.prefixOwner.GetSpan();
             Span<int> suffix = this.suffixOwner.GetSpan();
@@ -329,9 +344,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         if (count == 0)
                         {
                             // Read a new data block.
+                            this.cancellationToken.ThrowIfCancellationRequested();
                             count = ReadBlock(stream, buffer);
                             if (count == 0)
                             {
+                                this.ended = true;
                                 break;
                             }
 
@@ -353,6 +370,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     // Interpret the code
                     if (code > availableCode || code == endCode)
                     {
+                        this.ended = true;
                         break;
                     }
 
@@ -461,6 +479,12 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
             if (bufferSize < 1)
             {
+                // Leave the terminator for the caller's sub-block skipper.
+                if (bufferSize == 0)
+                {
+                    stream.Position--;
+                }
+
                 return 0;
             }
 
