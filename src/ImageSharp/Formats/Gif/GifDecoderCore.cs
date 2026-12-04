@@ -26,6 +26,8 @@ namespace SixLabors.ImageSharp.Formats.Gif
         /// The temp buffer.
         /// </summary>
         private byte[] buffer = new byte[16];
+        private const int MaxCommentBytes = 16 * 1024 * 1024;
+        private int commentBytes;
 
         /// <summary>
         /// The global color table.
@@ -336,7 +338,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
             long position = stream.Position;
             if (appLength == GifConstants.ApplicationBlockSize)
             {
-                stream.Read(this.buffer, 0, GifConstants.ApplicationBlockSize);
+                if (stream.Read(this.buffer, 0, GifConstants.ApplicationBlockSize) != GifConstants.ApplicationBlockSize)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF application identifier");
+                }
                 bool isXmp = this.buffer.AsSpan().StartsWith(GifConstants.XmpApplicationIdentificationBytes);
                 if (isXmp && !this.skipMetadata)
                 {
@@ -361,7 +366,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
                 // http://www.vurdalakov.net/misc/gif/netscape-buffering-application-extension
                 if (subBlockSize == GifConstants.NetscapeLoopingSubBlockSize)
                 {
-                    stream.Read(this.buffer, 0, GifConstants.NetscapeLoopingSubBlockSize);
+                    if (stream.Read(this.buffer, 0, GifConstants.NetscapeLoopingSubBlockSize) != GifConstants.NetscapeLoopingSubBlockSize)
+                    {
+                        GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF looping extension");
+                    }
                     this.gifMetadata!.RepeatCount = GifNetscapeLoopingApplicationExtension.Parse(this.buffer.AsSpan(1)).RepeatCount;
                     stream.Skip(1); // Skip the terminator.
                     return;
@@ -424,10 +432,19 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     continue;
                 }
 
+                if (length > MaxCommentBytes - this.commentBytes)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("GIF comment budget exceeded");
+                }
+
+                this.commentBytes += length;
                 using IMemoryOwner<byte> commentsBuffer = this.memoryAllocator.Allocate<byte>(length);
                 Span<byte> commentsSpan = commentsBuffer.GetSpan();
 
-                stream.Read(commentsSpan);
+                if (stream.Read(commentsSpan) != length)
+                {
+                    GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF comment");
+                }
                 string commentPart = GifConstants.Encoding.GetString(commentsSpan);
                 stringBuilder.Append(commentPart);
             }
