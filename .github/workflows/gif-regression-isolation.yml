@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [baseline, initial-code, dictionary-chain, short-block]
+        variant: [baseline, persistent-end, preserve-terminator, combined]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,29 +23,24 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '6.0.x'
-      - name: Apply isolated historical change
+      - name: Isolate decoder termination changes
         shell: pwsh
         env:
           VARIANT: ${{ matrix.variant }}
         run: |
           $path = 'src/ImageSharp/Formats/Gif/LzwDecoder.cs'
-          $old = [IO.File]::ReadAllText((Resolve-Path $path))
-          $new = (git show "e7e11fc541598293f67142ebed5a93bf181014ae:$path") -join "`n"
-          $old = $old.Replace("`r`n", "`n")
-          $pattern = switch ($env:VARIANT) {
-            'initial-code' { '(?ms)^                    if \(oldCode == NullCode\).*?^                    }' }
-            'dictionary-chain' { '(?ms)^                    while \(code >?=? clearCode[^\n]*\).*?^                    }' }
-            'short-block' { '(?ms)^            int count = stream.Read\(buffer, 0, bufferSize\);.*?^        }' }
+          $old = [IO.File]::ReadAllText((Resolve-Path $path)).Replace("`r`n", "`n")
+          if ($env:VARIANT -in @('persistent-end','combined')) {
+            $old = $old.Replace('private int first;', "private int first;`n        private bool ended;")
+            $old = $old.Replace('indices.Clear();', "indices.Clear();`n            if (this.ended) return;")
+            $old = $old.Replace('public void SkipIndices(int length)' + "`n        {", 'public void SkipIndices(int length)' + "`n        {`n            if (this.ended) return;")
+            $old = $old.Replace('if (code > availableCode || code == endCode)', 'if (code == endCode) { this.ended = true; break; }' + "`n                    if (code > availableCode)")
           }
-          if ($env:VARIANT -ne 'baseline') {
-            $before = [regex]::Matches($old, $pattern)
-            $after = [regex]::Matches($new, $pattern)
-            if ($before.Count -eq 0 -or $before.Count -ne $after.Count) { throw 'Isolation pattern mismatch' }
-            for ($i = $before.Count - 1; $i -ge 0; $i--) {
-              $old = $old.Remove($before[$i].Index, $before[$i].Length).Insert($before[$i].Index, $after[$i].Value)
-            }
-            [IO.File]::WriteAllText((Resolve-Path $path), $old)
+          if ($env:VARIANT -in @('preserve-terminator','combined')) {
+            $old = $old.Replace('if (bufferSize < 1)' + "`n            {", 'if (bufferSize < 1)' + "`n            {`n                if (bufferSize == 0) stream.Position--;")
           }
+          [IO.File]::WriteAllText((Resolve-Path $path), $old)
           git diff -- $path
+          if ($env:VARIANT -ne 'baseline' -and -not (git diff --name-only -- $path)) { throw 'No diagnostic change applied' }
       - name: Run affected tests
         run: dotnet test tests/ImageSharp.Tests/ImageSharp.Tests.csproj -c Release -p:TargetFrameworks=net472 --filter "FullyQualifiedName~Issue2859|FullyQualifiedName~Issue2758" --logger "console;verbosity=normal"
