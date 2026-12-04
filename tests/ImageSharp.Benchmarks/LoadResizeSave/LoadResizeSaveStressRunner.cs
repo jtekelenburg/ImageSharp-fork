@@ -248,10 +248,11 @@ namespace SixLabors.ImageSharp.Benchmarks.LoadResizeSave
         public void MagickResize(string input)
         {
             using var image = new MagickImage(input);
-            this.LogImageProcessed(image.Width, image.Height);
+            this.LogImageProcessed(checked((int)image.Width), checked((int)image.Height));
 
             // Resize it to fit a 150x150 square
-            image.Resize(this.ThumbnailSize, this.ThumbnailSize);
+            uint size = checked((uint)this.ThumbnailSize);
+            image.Resize(size, size);
 
             // Reduce the size of the file
             image.Strip();

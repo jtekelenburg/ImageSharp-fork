@@ -31,6 +31,7 @@ namespace SixLabors.ImageSharp.Benchmarks.Codecs
             {
                 this.webp = Image.Load<Rgba32>(this.TestImageFullPath);
                 this.webpMagick = new MagickImage(this.TestImageFullPath);
+                this.webpMagick.Settings.SetDefine(MagickFormat.WebP, "near-lossless", "100");
             }
         }
 
@@ -53,10 +54,7 @@ namespace SixLabors.ImageSharp.Benchmarks.Codecs
                 AlphaCompression = WebPAlphaCompression.None,
                 FilterStrength = 60,
                 SnsStrength = 50,
-                Pass = 1,
-
-                // 100 means off.
-                NearLossless = 100
+                Pass = 1
             };
 
             this.webpMagick.Quality = 75;
@@ -85,10 +83,7 @@ namespace SixLabors.ImageSharp.Benchmarks.Codecs
             var defines = new WebPWriteDefines
             {
                 Lossless = true,
-                Method = 4,
-
-                // 100 means off.
-                NearLossless = 100
+                Method = 4
             };
 
             this.webpMagick.Quality = 75;
