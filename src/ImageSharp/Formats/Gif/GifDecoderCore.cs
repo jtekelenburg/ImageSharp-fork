@@ -138,7 +138,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                             break;
                         }
 
-                        this.ReadFrame(stream, ref image, ref previousFrame);
+                        this.ReadFrame(stream, ref image, ref previousFrame, cancellationToken);
 
                         // Reset per-frame state.
                         this.imageDescriptor = default;
@@ -316,6 +316,10 @@ namespace SixLabors.ImageSharp.Formats.Gif
             }
 
             this.logicalScreenDescriptor = GifLogicalScreenDescriptor.Parse(this.buffer);
+            if (this.logicalScreenDescriptor.Width == 0 || this.logicalScreenDescriptor.Height == 0)
+            {
+                GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF logical screen dimensions");
+            }
         }
 
         /// <summary>
@@ -441,7 +445,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
         /// <param name="stream">The <see cref="BufferedReadStream"/> containing image data.</param>
         /// <param name="image">The image to decode the information to.</param>
         /// <param name="previousFrame">The previous frame.</param>
-        private void ReadFrame<TPixel>(BufferedReadStream stream, ref Image<TPixel>? image, ref ImageFrame<TPixel>? previousFrame)
+        private void ReadFrame<TPixel>(BufferedReadStream stream, ref Image<TPixel>? image, ref ImageFrame<TPixel>? previousFrame, CancellationToken cancellationToken)
             where TPixel : unmanaged, IPixel<TPixel>
         {
             this.ReadImageDescriptor(stream);
@@ -471,7 +475,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             }
 
             ReadOnlySpan<Rgb24> colorTable = MemoryMarshal.Cast<byte, Rgb24>(rawColorTable);
-            this.ReadFrameColors(stream, ref image, ref previousFrame, colorTable, this.imageDescriptor);
+            this.ReadFrameColors(stream, ref image, ref previousFrame, colorTable, this.imageDescriptor, cancellationToken);
 
             // Skip any remaining blocks
             SkipBlock(stream);
@@ -491,7 +495,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             ref Image<TPixel>? image,
             ref ImageFrame<TPixel>? previousFrame,
             ReadOnlySpan<Rgb24> colorTable,
-            in GifImageDescriptor descriptor)
+            in GifImageDescriptor descriptor, CancellationToken cancellationToken)
             where TPixel : unmanaged, IPixel<TPixel>
         {
             int imageWidth = this.logicalScreenDescriptor.Width;
@@ -565,6 +569,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                 for (int y = descriptorTop; y < descriptorBottom; y++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     // Check if this image is interlaced.
                     int writeY; // the target y offset to write to
                     if (descriptor.InterlaceFlag)
