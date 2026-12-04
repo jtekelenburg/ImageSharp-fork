@@ -55,6 +55,12 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                 buffer = new byte[xmpLength];
                 xmpBytes.AsSpan(0, xmpLength).CopyTo(buffer);
+                // Legacy GIF writers may include an additional zero sub-block terminator.
+                long nextPosition = stream.Position;
+                if (stream.ReadByte() != 0)
+                {
+                    stream.Position = nextPosition;
+                }
             }
 
             return new GifXmpApplicationExtension(buffer);
