@@ -102,7 +102,9 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             }
 
             Guard.MustBeGreaterThan(length, 0, nameof(length));
-            string value = Encoding.ASCII.GetString(this.data, this.AddIndex(length), length);
+            int start = this.AddIndex(length);
+            this.ChargeBudget((long)length * 4 + 64);
+            string value = Encoding.ASCII.GetString(this.data, start, length);
 
             // remove data after (potential) null terminator
             int pos = value.IndexOf('\0');
@@ -128,7 +130,9 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
 
             Guard.MustBeGreaterThan(length, 0, nameof(length));
 
-            return Encoding.BigEndianUnicode.GetString(this.data, this.AddIndex(length), length);
+            int start = this.AddIndex(length);
+            this.ChargeBudget((long)length * 2 + 32);
+            return Encoding.BigEndianUnicode.GetString(this.data, start, length);
         }
 
         /// <summary>
@@ -165,8 +169,10 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The read bytes</returns>
         public byte[] ReadBytes(int count)
         {
+            int start = this.AddIndex(count);
+            this.ChargeBudget((long)count + 32);
             var bytes = new byte[count];
-            Buffer.BlockCopy(this.data, this.AddIndex(count), bytes, 0, count);
+            Buffer.BlockCopy(this.data, start, bytes, 0, count);
             return bytes;
         }
     }
