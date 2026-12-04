@@ -16,6 +16,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
         /// <returns>The read LUT</returns>
         public IccLut ReadLut8()
         {
+            this.ChargeBudget(1056);
             return new IccLut(this.ReadBytes(256));
         }
 
@@ -32,6 +33,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 throw new InvalidIccProfileException("Invalid LUT length.");
             }
 
+            this.ChargeBudget((long)count * 6 + 64);
             var values = new ushort[count];
             for (int i = 0; i < count; i++)
             {
@@ -192,6 +194,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 entries *= grid[i];
             }
 
+            this.ChargeBudget((long)entries * (40 + (4 * output)) + 64);
             return entries;
         }
     }
