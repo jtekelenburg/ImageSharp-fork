@@ -40,6 +40,19 @@ namespace SixLabors.ImageSharp.Formats.Gif
             byte[] buffer = Array.Empty<byte>();
             if (xmpLength > 0)
             {
+                if (xmpBytes[xmpLength] != 1)
+                {
+                    return new GifXmpApplicationExtension(Array.Empty<byte>());
+                }
+
+                for (int i = 1; i < 256; i++)
+                {
+                    if (xmpBytes[xmpLength + i] != 256 - i)
+                    {
+                        return new GifXmpApplicationExtension(Array.Empty<byte>());
+                    }
+                }
+
                 buffer = new byte[xmpLength];
                 xmpBytes.AsSpan(0, xmpLength).CopyTo(buffer);
                 stream.Skip(1); // Skip the terminator.
