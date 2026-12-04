@@ -215,7 +215,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                             break;
                         }
 
-                        this.ReadFrameMetadata(stream, framesMetadata, ref previousFrame);
+                        this.ReadFrameMetadata(stream, framesMetadata, ref previousFrame, cancellationToken);
 
                         // Reset per-frame state.
                         this.imageDescriptor = default;
@@ -565,7 +565,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             int minCodeSize = stream.ReadByte();
             if (LzwDecoder.IsValidMinCodeSize(minCodeSize))
             {
-                using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize);
+                using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize, cancellationToken);
 
                 for (int y = descriptorTop; y < descriptorBottom; y++)
                 {
@@ -663,7 +663,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
         /// <param name="stream">The <see cref="BufferedReadStream"/> containing image data.</param>
         /// <param name="frameMetadata">The collection of frame metadata.</param>
         /// <param name="previousFrame">The previous frame metadata.</param>
-        private void ReadFrameMetadata(BufferedReadStream stream, List<ImageFrameMetadata> frameMetadata, ref ImageFrameMetadata? previousFrame)
+        private void ReadFrameMetadata(BufferedReadStream stream, List<ImageFrameMetadata> frameMetadata, ref ImageFrameMetadata? previousFrame, CancellationToken cancellationToken)
         {
             this.ReadImageDescriptor(stream);
 
@@ -684,7 +684,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             int minCodeSize = stream.ReadByte();
             if (LzwDecoder.IsValidMinCodeSize(minCodeSize))
             {
-                using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize);
+                using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize, cancellationToken);
                 long pixelCount = (long)this.imageDescriptor.Width * this.imageDescriptor.Height;
                 if (pixelCount > int.MaxValue)
                 {
