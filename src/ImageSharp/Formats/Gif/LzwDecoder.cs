@@ -211,6 +211,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                     if (oldCode == NullCode)
                     {
+                        if (code >= clearCode)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid initial GIF LZW code");
+                        }
+
                         pixelStack[top++] = suffix[code];
                         oldCode = code;
                         first = code;
@@ -224,10 +229,21 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         code = oldCode;
                     }
 
-                    while (code > clearCode && top < MaxStackSize)
+                    while (code >= clearCode)
                     {
+                        if (code <= endCode || code >= availableCode || code >= MaxStackSize || top >= MaxStackSize)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary chain");
+                        }
+
                         pixelStack[top++] = suffix[code];
-                        code = prefix[code];
+                        int parent = prefix[code];
+                        if (parent < 0 || parent >= code)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary prefix");
+                        }
+
+                        code = parent;
                     }
 
                     int suffixCode = suffix[code];
@@ -352,6 +368,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                     if (oldCode == NullCode)
                     {
+                        if (code >= clearCode)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid initial GIF LZW code");
+                        }
+
                         pixelStack[top++] = suffix[code];
                         oldCode = code;
                         first = code;
@@ -365,10 +386,21 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         code = oldCode;
                     }
 
-                    while (code > clearCode && top < MaxStackSize)
+                    while (code >= clearCode)
                     {
+                        if (code <= endCode || code >= availableCode || code >= MaxStackSize || top >= MaxStackSize)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary chain");
+                        }
+
                         pixelStack[top++] = suffix[code];
-                        code = prefix[code];
+                        int parent = prefix[code];
+                        if (parent < 0 || parent >= code)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary prefix");
+                        }
+
+                        code = parent;
                     }
 
                     int suffixCode = suffix[code];
@@ -434,7 +466,12 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
             int count = stream.Read(buffer, 0, bufferSize);
 
-            return count != bufferSize ? 0 : bufferSize;
+            if (count != bufferSize)
+            {
+                GifThrowHelper.ThrowInvalidImageContentException("Truncated GIF LZW data block");
+            }
+
+            return bufferSize;
         }
 
         /// <inheritdoc />
