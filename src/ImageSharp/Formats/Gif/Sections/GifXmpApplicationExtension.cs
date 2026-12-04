@@ -36,7 +36,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             byte[] xmpBytes = ReadXmpData(stream, allocator);
 
             // Exclude the "magic trailer", see XMP Specification Part 3, 1.1.2 GIF
-            int xmpLength = xmpBytes.Length - 256; // 257 - unread 0x0
+            int xmpLength = xmpBytes.Length - 256; // 257-byte trailer, including the consumed terminator
             byte[] buffer = Array.Empty<byte>();
             if (xmpLength > 0)
             {
@@ -55,7 +55,6 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                 buffer = new byte[xmpLength];
                 xmpBytes.AsSpan(0, xmpLength).CopyTo(buffer);
-                stream.Skip(1); // Skip the terminator.
             }
 
             return new GifXmpApplicationExtension(buffer);
@@ -99,7 +98,12 @@ namespace SixLabors.ImageSharp.Formats.Gif
             while (true)
             {
                 int b = stream.ReadByte();
-                if (b <= 0)
+                if (b < 0)
+                {
+                    return Array.Empty<byte>();
+                }
+
+                if (b == 0)
                 {
                     return bytes.ToArray();
                 }
