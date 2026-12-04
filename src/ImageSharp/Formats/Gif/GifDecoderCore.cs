@@ -553,7 +553,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
             {
                 using LzwDecoder lzwDecoder = new(this.configuration.MemoryAllocator, stream, minCodeSize);
 
-                for (int y = descriptorTop; y < descriptorBottom && y < imageHeight; y++)
+                for (int y = descriptorTop; y < descriptorBottom; y++)
                 {
                     // Check if this image is interlaced.
                     int writeY; // the target y offset to write to
@@ -562,7 +562,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         // If so then we read lines at predetermined offsets.
                         // When an entire image height worth of offset lines has been read we consider this a pass.
                         // With each pass the number of offset lines changes and the starting line changes.
-                        if (interlaceY >= descriptor.Height)
+                        while (interlaceY >= descriptor.Height && interlacePass < 3)
                         {
                             interlacePass++;
                             switch (interlacePass)
@@ -581,7 +581,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
                             }
                         }
 
-                        writeY = Math.Min(interlaceY + descriptor.Top, image.Height);
+                        writeY = interlaceY + descriptor.Top;
                         interlaceY += interlaceIncrement;
                     }
                     else
@@ -590,6 +590,11 @@ namespace SixLabors.ImageSharp.Formats.Gif
                     }
 
                     lzwDecoder.DecodePixelRow(indicesRow);
+                    if ((uint)writeY >= (uint)imageHeight || writeY >= descriptorBottom)
+                    {
+                        continue;
+                    }
+
                     ref TPixel rowRef = ref MemoryMarshal.GetReference(imageFrame.PixelBuffer.DangerousGetRowSpan(writeY));
 
                     if (!transFlag)
