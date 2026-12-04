@@ -52,6 +52,18 @@ namespace SixLabors.ImageSharp.Tests.Formats.Gif
         }
 
         [Fact]
+        public void OptionalLegacyTerminatorLeavesImageMarkerUnread()
+        {
+            byte[] data = CreateExtension();
+            System.Array.Resize(ref data, data.Length + 2);
+            data[data.Length - 1] = 0x2C;
+            using var stream = new MemoryStream(data);
+            var extension = GifXmpApplicationExtension.Read(stream, Configuration.Default.MemoryAllocator);
+            Assert.Equal(new byte[] { 65, 66 }, extension.Data);
+            Assert.Equal(0x2C, stream.ReadByte());
+        }
+
+        [Fact]
         public void MissingTerminatorIsRejected()
         {
             byte[] data = CreateExtension();
