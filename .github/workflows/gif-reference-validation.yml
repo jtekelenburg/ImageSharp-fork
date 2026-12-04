@@ -1,0 +1,58 @@
+name: Independent GIF reference validation
+on:
+  push:
+    branches: ['security/net48']
+    paths: ['.github/workflows/gif-reference-validation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install independent decoder
+        run: python -m pip install Pillow==12.2.0
+      - name: Decode malformed fixtures independently
+        run: |
+          mkdir -p reference-results
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageFile
+          import hashlib, json
+          results = []
+          for name in ('issue_2859_A.gif', 'issue_2859_B.gif'):
+              paths = list(Path('.').rglob(name))
+              if not paths:
+                  raise RuntimeError(f'Missing fixture: {name}')
+              path = paths[0]
+              for tolerant in (False, True):
+                  ImageFile.LOAD_TRUNCATED_IMAGES = tolerant
+                  record = dict(file=str(path), tolerant=tolerant, frames=[])
+                  try:
+                      with Image.open(path) as im:
+                          record['size'] = im.size
+                          for i in range(im.n_frames):
+                              im.seek(i)
+                              rgba = im.convert('RGBA')
+                              output = Path('reference-results') / f'{name}.{tolerant}.{i}.png'
+                              rgba.save(output)
+                              record['frames'].append(dict(index=i, sha256=hashlib.sha256(rgba.tobytes()).hexdigest()))
+                  except Exception as exc:
+                      record['error'] = repr(exc)
+                  results.append(record)
+          report = json.dumps(results, indent=2)
+          print(report)
+          Path('reference-results/report.json').write_text(report)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-gif-reference
+          path: reference-results
