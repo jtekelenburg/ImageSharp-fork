@@ -256,7 +256,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                     if (oldCode == NullCode)
                     {
-                        if ((uint)code >= MaxStackSize)
+                        if (code >= clearCode)
                         {
                             GifThrowHelper.ThrowInvalidImageContentException("Invalid initial GIF LZW code");
                         }
@@ -274,22 +274,21 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         code = oldCode;
                     }
 
-                    // Preserve legacy recovery for malformed dictionary chains, with a
-                    // fixed traversal bound and checked dictionary indices.
-                    while (code > clearCode && top < MaxStackSize)
+                    while (code >= clearCode)
                     {
-                        if ((uint)code >= MaxStackSize)
+                        if (code <= endCode || code >= availableCode || code >= MaxStackSize || top >= MaxStackSize)
                         {
                             GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary chain");
                         }
 
                         pixelStack[top++] = suffix[code];
-                        code = prefix[code];
-                    }
+                        int parent = prefix[code];
+                        if (parent < 0 || parent >= code)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary prefix");
+                        }
 
-                    if ((uint)code >= MaxStackSize)
-                    {
-                        GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary prefix");
+                        code = parent;
                     }
 
                     int suffixCode = suffix[code];
@@ -441,7 +440,7 @@ namespace SixLabors.ImageSharp.Formats.Gif
 
                     if (oldCode == NullCode)
                     {
-                        if ((uint)code >= MaxStackSize)
+                        if (code >= clearCode)
                         {
                             GifThrowHelper.ThrowInvalidImageContentException("Invalid initial GIF LZW code");
                         }
@@ -459,22 +458,21 @@ namespace SixLabors.ImageSharp.Formats.Gif
                         code = oldCode;
                     }
 
-                    // Preserve legacy recovery for malformed dictionary chains, with a
-                    // fixed traversal bound and checked dictionary indices.
-                    while (code > clearCode && top < MaxStackSize)
+                    while (code >= clearCode)
                     {
-                        if ((uint)code >= MaxStackSize)
+                        if (code <= endCode || code >= availableCode || code >= MaxStackSize || top >= MaxStackSize)
                         {
                             GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary chain");
                         }
 
                         pixelStack[top++] = suffix[code];
-                        code = prefix[code];
-                    }
+                        int parent = prefix[code];
+                        if (parent < 0 || parent >= code)
+                        {
+                            GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary prefix");
+                        }
 
-                    if ((uint)code >= MaxStackSize)
-                    {
-                        GifThrowHelper.ThrowInvalidImageContentException("Invalid GIF LZW dictionary prefix");
+                        code = parent;
                     }
 
                     int suffixCode = suffix[code];
