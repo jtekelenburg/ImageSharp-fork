@@ -87,10 +87,16 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
             IccTagTableEntry[] tagTable = this.ReadTagTable(reader);
             var entries = new List<IccTagDataEntry>(tagTable.Length);
             var store = new Dictionary<ulong, IccTagDataEntry>();
+            var invalid = new HashSet<ulong>();
 
             foreach (IccTagTableEntry tag in tagTable)
             {
                 ulong key = ((ulong)tag.Offset << 32) | tag.DataSize;
+                if (invalid.Contains(key))
+                {
+                    continue;
+                }
+
                 IccTagDataEntry entry;
                 if (store.ContainsKey(key))
                 {
@@ -104,7 +110,8 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                     }
                     catch
                     {
-                        // Ignore tags that could not be read
+                        // Do not retry a malformed payload referenced by another tag.
+                        invalid.Add(key);
                         continue;
                     }
 
