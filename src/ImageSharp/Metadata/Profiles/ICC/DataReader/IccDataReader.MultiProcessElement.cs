@@ -85,6 +85,7 @@ namespace SixLabors.ImageSharp.Metadata.Profiles.Icc
                 throw new InvalidIccProfileException("Invalid ICC process matrix dimensions.");
             }
 
+            this.ChargeBudget(values * 4 + 64L + (long)inChannelCount * 40 + (long)outChannelCount * 40);
             return new IccMatrixProcessElement(
                 this.ReadMatrix(inChannelCount, outChannelCount, true),
                 this.ReadMatrix(outChannelCount, true));
